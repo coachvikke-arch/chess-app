@@ -7,6 +7,7 @@ import ArenaBoard from '../components/ArenaBoard';
 import useVisibleEffectHost from '../hooks/useVisibleEffectHost';
 import { PIECE_THEMES } from '../config/pieceTheme';
 import { BOARD_THEMES, BOARD_THEMES_HIDDEN_IN_SETTINGS } from '../config/boardThemes';
+import { BOARD_ANNOTATION_YELLOW } from '../config/boardColors.js';
 import { useAutoQueen, setAutoQueen } from '../config/autoQueen';
 import { useShowLegalMoves, setShowLegalMoves } from '../config/legalMoves';
 import { searchBest, searchTopMoves, stopEngineSearch } from '../utils/engine';
@@ -316,20 +317,25 @@ const ARENA_TAKEBACK_KEY = 'knightpath-play-arena-takeback';
 const ANNOTATION_COLORS = {
   red:    { arrow: 'rgba(235, 97, 80, 0.8)',  fill: 'rgba(235, 97, 80, 0.5)',   ring: 'rgba(235, 97, 80, 0.95)' },
   green:  { arrow: 'rgba(120, 180, 70, 0.8)', fill: 'rgba(120, 180, 70, 0.5)',  ring: 'rgba(120, 180, 70, 0.95)' },
-  yellow: { arrow: 'rgba(255, 214, 0, 0.8)',  fill: 'rgba(255, 214, 0, 0.5)',   ring: 'rgba(255, 214, 0, 0.95)' },
+  yellow: {
+    arrow: BOARD_ANNOTATION_YELLOW.arrow,
+    fill: BOARD_ANNOTATION_YELLOW.fill,
+    ring: BOARD_ANNOTATION_YELLOW.ring,
+  },
   blue:   { arrow: 'rgba(82, 176, 220, 0.8)', fill: 'rgba(82, 176, 220, 0.5)',  ring: 'rgba(82, 176, 220, 0.95)' },
 };
 
-const ANNOTATION_DEFAULT = ANNOTATION_COLORS.red;
+const ANNOTATION_DEFAULT = ANNOTATION_COLORS.yellow;
 
-/* Most specific chord wins: Ctrl → blue, else Alt → yellow, else Shift → green,
-   else red. */
+/* Most specific chord wins: Ctrl → blue, else Alt → yellow, else Shift → green.
+   With no modifier (ordinary right-click or double-tap) the shared yellow is
+   used, exactly like the other boards in the app. */
 function annotationKeyForModifiers(mods) {
-  if (!mods) return 'red';
+  if (!mods) return 'yellow';
   if (mods.ctrlKey) return 'blue';
   if (mods.altKey) return 'yellow';
   if (mods.shiftKey) return 'green';
-  return 'red';
+  return 'yellow';
 }
 
 /* Module-level so its identity never changes: ArenaBoard is memoised and this

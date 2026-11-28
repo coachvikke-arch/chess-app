@@ -27,6 +27,7 @@ import BoardFrame from './BoardFrame';
 const LINE_RANK_NAMES = ['Best line', 'Great line', 'Good line'];
 import { getPieceTheme, buildCustomPieces } from '../config/pieceTheme';
 import { getBoardTheme, getBoardThemeStyles } from '../config/boardThemes';
+import { BOARD_ANNOTATION_YELLOW, squareMarkStyle } from '../config/boardColors.js';
 import { useShowLegalMoves } from '../config/legalMoves';
 import { useAllowPieceDrag } from '../config/pieceDrag';
 import {
@@ -193,7 +194,7 @@ export default function ChessBoard({
   allowNativeArrows = true,    // react-chessboard's own right-click-drag arrow tool
   onArrowsChange = null,       // fired with drawn native arrows [[from,to,color],...] so callers can broadcast
   arrowTool = false,           // OUR drag-to-draw arrows (pointer capture); native arrows disabled while on
-  arrowPreviewColor = 'rgba(234, 179, 8, 0.92)', // yellow: the in-progress drag line; callers pass the same value they will commit so the preview does not flip colour on release
+  arrowPreviewColor = BOARD_ANNOTATION_YELLOW.arrow, // yellow: the in-progress drag line; callers pass the same value they will commit so the preview does not flip colour on release
   arrowColorForModifiers = null, // optional (mods) => colour: the drag preview follows the modifier keys held at drag start
   knightArrows = false,          // draw knight moves as an L-shaped arrow (chess.com style) instead of a straight line
   arrowsBelowPieces = false,     // paint the arrow overlay UNDER the pieces (chess.com); default keeps it above, as it always was
@@ -943,7 +944,7 @@ export default function ChessBoard({
       /* Normal last-move wash only: the promotion's teal belongs to its effect
          and is gone with it, so a promotion leaves the same yellow highlight as
          every other move. */
-      const yellowGlow = 'inset 0 0 0 2px rgba(234, 179, 8, 0.5), inset 0 0 8px rgba(253, 224, 71, 0.22), 0 0 5px rgba(234, 179, 8, 0.2)';
+      const yellowGlow = `inset 0 0 0 2px ${BOARD_ANNOTATION_YELLOW.fill}, inset 0 0 8px ${BOARD_ANNOTATION_YELLOW.wash}, 0 0 5px ${BOARD_ANNOTATION_YELLOW.fill}`;
       if (effectiveLastMove.from) styles[effectiveLastMove.from] = { backgroundColor: 'var(--last-move-from)', boxShadow: yellowGlow };
       if (effectiveLastMove.to)   styles[effectiveLastMove.to]   = { backgroundColor: 'var(--last-move-to)', boxShadow: yellowGlow };
     }
@@ -1055,6 +1056,18 @@ export default function ChessBoard({
     ];
   }, [normalizedArrows, localArrows, callerOwnsArrows]);
 
+  /* Double-tap square marks are the other half of the same universal gesture.
+     Boards that own annotations (Analysis, the classroom) keep their own mark
+     store; everywhere else the mark lives here and paints in the shared yellow. */
+  const [localMarks, setLocalMarks] = useState([]);
+  const visibleSquareStyles = useMemo(() => {
+    if (!localMarks.length || callerOwnsArrows) return squareStyles;
+    const styles = { ...squareStyles };
+    const mark = squareMarkStyle();
+    for (const sq of localMarks) styles[sq] = { ...(styles[sq] || {}), ...mark };
+    return styles;
+  }, [squareStyles, localMarks, callerOwnsArrows]);
+
   /* ── pieces from the user's board prefs; an explicit `pieceTheme` prop
      (e.g. AnalysisBoard's quick picker) overrides the saved preference.
      svg themes → undefined, so react-chessboard renders its built-in Cburnett
@@ -1137,13 +1150,16 @@ export default function ChessBoard({
     (e) => {
       const isLeft = e.button === 0;
       const isRight = e.button === 2;
-      const allowedLeft = isLeft && (arrowTool || onClearArrows);
+      const isTouch = e.pointerType !== 'mouse';
+      /* Touch taps must always reach the double-tap detector, even on a plain
+         game board with no annotation callbacks — that is where the universal
+         yellow square mark lives. Mouse left-drag still needs the arrow tool. */
+      const allowedLeft = isLeft && (arrowTool || onClearArrows || isTouch);
       /* Right-drag is a universal board gesture, not an opt-in for a few
          analysis pages: with no annotation callbacks it draws into localArrows. */
       const allowedRight = isRight;
       if (!allowedLeft && !allowedRight) return;
       if (isRight) e.preventDefault();
-      const isTouch = e.pointerType !== 'mouse';
 
       /* A second finger aborts the annotation so a pinch is free to run. */
       if (isTouch && touchPointerRef.current !== null && touchPointerRef.current !== e.pointerId) {
@@ -1254,14 +1270,25 @@ export default function ChessBoard({
               lastTapRef.current = { square: null, at: 0 };
             } else if (last.square === dragFrom && now - last.at <= DOUBLE_TAP_MS) {
               lastTapRef.current = { square: null, at: 0 };
-              if (onSquareRightClick) onSquareRightClick(dragFrom, {});
+              if (onSquareRightClick) {
+                onSquareRightClick(dragFrom, {});
+              } else if (!callerOwnsArrows) {
+                /* Empty boards used to ignore the gesture entirely. Toggle a
+                   local mark in the same yellow as the arrows and last move. */
+                setLocalMarks((marks) => (
+                  marks.includes(dragFrom)
+                    ? marks.filter((sq) => sq !== dragFrom)
+                    : [...marks, dragFrom]
+                ));
+              }
             } else {
               lastTapRef.current = { square: dragFrom, at: now };
-              if (onClearArrows) {
+              if (onClearArrows || (!callerOwnsArrows && localMarks.length)) {
                 tapClearTimerRef.current = setTimeout(() => {
                   tapClearTimerRef.current = null;
                   lastTapRef.current = { square: null, at: 0 };
-                  onClearArrows();
+                  onClearArrows?.();
+                  if (!callerOwnsArrows) setLocalMarks([]);
                 }, TAP_CLEAR_DELAY_MS);
               }
             }
@@ -1295,7 +1322,7 @@ export default function ChessBoard({
       }
       resetDragArrow();
     },
-    [dragFrom, dragTo, dragButton, dragMods, arrowTool, onClearArrows, onArrowDrawn, onEraseArrow, onSquareRightClick, longPressTogglesSquare, clearLongPress, clearTapClearTimer, resetDragArrow, callerOwnsArrows, arrowColorForModifiers, arrowPreviewColor]
+    [dragFrom, dragTo, dragButton, dragMods, arrowTool, onClearArrows, onArrowDrawn, onEraseArrow, onSquareRightClick, longPressTogglesSquare, clearLongPress, clearTapClearTimer, resetDragArrow, callerOwnsArrows, localMarks.length, arrowColorForModifiers, arrowPreviewColor]
   );
 
   /* ── one square, in px (used by the FX + picker overlays) ── */
@@ -1521,7 +1548,7 @@ export default function ChessBoard({
                     overflow: 'hidden',
                   }
             }
-            customSquareStyles={ornateBase ? { ...ornateBase, ...squareStyles } : squareStyles}
+            customSquareStyles={ornateBase ? { ...ornateBase, ...visibleSquareStyles } : visibleSquareStyles}
             customPieces={customPieces}
             showBoardNotation={false}
             customNotationStyle={ornate ? (royalOrnate ? ROYAL_NOTATION_STYLE : ORNATE_NOTATION_STYLE) : undefined}

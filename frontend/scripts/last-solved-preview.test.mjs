@@ -51,7 +51,7 @@ test('the yellow last-move squares are painted on the replay board', () => {
   const css = src('pages', 'puzzle-trainer.css');
   assert.match(view, /backgroundColor: 'var\(--last-move-from\)'/);
   assert.match(view, /backgroundColor: 'var\(--last-move-to\)'/);
-  assert.match(view, /rgba\(234, 179, 8, 0\.5\)/, 'the replay highlight must be yellow');
+  assert.match(view, /\$\{BOARD_ANNOTATION_YELLOW\.fill\}/, 'the replay highlight must use the shared yellow');
   assert.match(view, /\[frame\.lastMove\.from\]: LAST_MOVE_STYLES\.from/);
   assert.match(view, /\[frame\.lastMove\.to\]: LAST_MOVE_STYLES\.to/);
   assert.match(css, /\.pt-preview-nav:disabled \{[\s\S]{0,120}cursor: not-allowed/);

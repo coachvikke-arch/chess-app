@@ -5,6 +5,7 @@ import Modal from '../Modal';
 import StaticBoard from '../StaticBoard';
 import { useFittedWidthIn } from '../../hooks/useBoardWidth';
 import { TRAINER_LEVELS } from '../../config/puzzleTrainer';
+import { BOARD_ANNOTATION_YELLOW } from '../../config/boardColors.js';
 
 /* The same yellow language the live board uses for its own last move, so a
    replayed ply reads identically wherever a student sees it. No selected-piece
@@ -12,11 +13,11 @@ import { TRAINER_LEVELS } from '../../config/puzzleTrainer';
 const LAST_MOVE_STYLES = {
   from: {
     backgroundColor: 'var(--last-move-from)',
-    boxShadow: 'inset 0 0 0 2px rgba(234, 179, 8, 0.5)',
+    boxShadow: `inset 0 0 0 2px ${BOARD_ANNOTATION_YELLOW.fill}`,
   },
   to: {
     backgroundColor: 'var(--last-move-to)',
-    boxShadow: 'inset 0 0 0 3px rgba(234, 179, 8, 0.72)',
+    boxShadow: `inset 0 0 0 3px ${BOARD_ANNOTATION_YELLOW.ring}`,
   },
 };
 

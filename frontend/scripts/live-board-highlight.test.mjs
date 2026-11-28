@@ -30,9 +30,9 @@ const read = (...p) => readFileSync(join(root, ...p), 'utf8');
  * Colour from modifier keys
  * ------------------------------------------------------------------ */
 
-test('no modifier gives red', () => {
-  assert.equal(highlightColorForModifiers({}), HIGHLIGHT_COLORS.red);
-  assert.equal(highlightColorForModifiers(), HIGHLIGHT_COLORS.red);
+test('no modifier gives the shared annotation yellow', () => {
+  assert.equal(highlightColorForModifiers({}), HIGHLIGHT_COLORS.yellow);
+  assert.equal(highlightColorForModifiers(), HIGHLIGHT_COLORS.yellow);
 });
 
 test('each modifier picks its own distinct colour', () => {
@@ -44,8 +44,8 @@ test('each modifier picks its own distinct colour', () => {
   assert.equal(distinct.size, 4, 'the four colours are all different');
 });
 
-test('the plain highlight is red by default', () => {
-  assert.equal(DEFAULT_HIGHLIGHT_COLOR, HIGHLIGHT_COLORS.red);
+test('the plain highlight matches the app-wide yellow by default', () => {
+  assert.equal(DEFAULT_HIGHLIGHT_COLOR, HIGHLIGHT_COLORS.yellow);
 });
 
 /* ------------------------------------------------------------------ *
@@ -59,7 +59,7 @@ test('a highlight is a full-square tint with no radius or ring', () => {
   assert.equal(style.boxShadow, 'none');
 });
 
-test('an old highlight without a colour still tints red', () => {
+test('an old highlight without a colour still tints yellow', () => {
   const style = highlightSquareStyle(undefined);
   assert.ok(style.backgroundImage.includes(DEFAULT_HIGHLIGHT_COLOR));
 });

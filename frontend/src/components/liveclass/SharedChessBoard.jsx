@@ -20,6 +20,7 @@ import { createClassroomBotGames } from '../../utils/online';
 import { createSolver, fenAtPly, MOVE_ANIM_SECONDS, MOVE_ANIM_MS } from '../../utils/puzzleSolve';
 import { clearMoveEffects } from '../../effects/moveEffect';
 import { CLASSROOM_BOARD_MIN } from '../../hooks/useBoardWidth';
+import { BOARD_ANNOTATION_YELLOW } from '../../config/boardColors.js';
 import {
   highlightColorForModifiers,
   highlightsToSquareStyles,
@@ -1180,7 +1181,7 @@ export default function SharedChessBoard({ drill = null, drillStatus = null, onD
   /* Drawn arrows: bright light green at 70% transparency. One constant for the
      local draw and the broadcast so the instructor's line and every student's
      copy cannot drift apart — they arrive via separate code paths. */
-const DRAWN_ARROW_COLOR = 'rgba(234, 179, 8, 0.85)';
+const DRAWN_ARROW_COLOR = BOARD_ANNOTATION_YELLOW.arrow;
 
   /* ── annotation drawing ── */
 

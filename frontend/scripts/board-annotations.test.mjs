@@ -15,7 +15,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { squareFromPoint, squareCenter } from '../src/utils/boardGeometry.js';
-import { toggleHighlight, HIGHLIGHT_COLORS } from '../src/utils/liveHighlights.js';
+import {
+  toggleHighlight,
+  HIGHLIGHT_COLORS,
+  DEFAULT_HIGHLIGHT_COLOR,
+  highlightColorForModifiers,
+} from '../src/utils/liveHighlights.js';
+import { BOARD_ANNOTATION_YELLOW } from '../src/config/boardColors.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
@@ -100,6 +106,15 @@ test('toggling the same square with the same colour removes it', () => {
   assert.deepEqual(removed.highlights, []);
 });
 
+test('an unmodified square mark uses the same yellow as arrows and last moves', () => {
+  assert.equal(HIGHLIGHT_COLORS.yellow, BOARD_ANNOTATION_YELLOW.fill);
+  assert.equal(DEFAULT_HIGHLIGHT_COLOR, HIGHLIGHT_COLORS.yellow);
+  assert.equal(highlightColorForModifiers(), HIGHLIGHT_COLORS.yellow);
+  assert.equal(highlightColorForModifiers({}), HIGHLIGHT_COLORS.yellow);
+  /* Modifier colours still work; they simply are not the default any more. */
+  assert.equal(highlightColorForModifiers({ shiftKey: true }), HIGHLIGHT_COLORS.green);
+});
+
 /* ------------------------------------------------------------------ *
  * The app is wired to the mobile gestures
  * ------------------------------------------------------------------ */
@@ -111,7 +126,7 @@ test('the board implements double-tap, long-press arrow, and haptics', () => {
   assert.match(chess, /navigator\.vibrate\?\.\(10\)/, 'haptic tick on long-press');
   assert.match(chess, /e\.pointerType !== 'mouse'/, 'gestures are touch-only');
   assert.match(chess, /touchPointerRef/, 'a second finger cancels the gesture');
-  assert.match(chess, /onArrowDrawn\?\.\(dragFrom, dragTo, isTouch \? 'touch'/, 'the touch source is threaded through');
+  assert.match(chess, /onArrowDrawn\(dragFrom, dragTo, isTouch \? 'touch'/, 'the touch source is threaded through');
 });
 
 test('the shared board toggles a repeated touch arrow but adds on desktop', () => {

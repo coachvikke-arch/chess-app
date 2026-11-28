@@ -24,6 +24,9 @@ const { shiftSquare, startingSquare } = await import(
 const { squareCenter, squareFromPoint } = await import(
   pathToFileURL(join(FRONTEND, 'src', 'utils', 'boardGeometry.js')).href
 );
+const { BOARD_ANNOTATION_YELLOW, squareMarkStyle } = await import(
+  pathToFileURL(join(FRONTEND, 'src', 'config', 'boardColors.js')).href
+);
 
 /* ── arrow-key geometry ─────────────────────────────────────────────────── */
 
@@ -144,15 +147,47 @@ test('right-click drag draws an arrow on every board, not just annotation pages'
     'a rejected pointer capture aborted the gesture before it started');
 });
 
-test('last-move highlights and drawn arrows both use yellow', () => {
+test('double-tap highlights a square on every board, in the shared yellow', () => {
+  const board = src('components', 'ChessBoard.jsx');
+  assert.match(board, /const allowedLeft = isLeft && \(arrowTool \|\| onClearArrows \|\| isTouch\)/,
+    'a plain touch tap was still blocked before the double-tap detector');
+  assert.match(board, /last\.square === dragFrom && now - last\.at <= DOUBLE_TAP_MS/,
+    'the second tap is no longer recognised');
+  assert.match(board, /if \(onSquareRightClick\) \{[\s\S]{0,400}setLocalMarks\(\(marks\) => \(/,
+    'boards without an annotation callback ignored the double-tap');
+  assert.match(board, /marks\.includes\(dragFrom\)[\s\S]{0,160}\.\.\.marks, dragFrom\]/,
+    'a repeated double-tap no longer clears its own mark');
+  assert.match(board, /if \(onClearArrows \|\| \(!callerOwnsArrows && localMarks\.length\)\)/,
+    'a single tap left local square marks behind');
+  assert.match(board, /if \(!callerOwnsArrows\) setLocalMarks\(\[\]\);/);
+  const mark = squareMarkStyle();
+  assert.equal(
+    mark.backgroundImage,
+    `linear-gradient(${BOARD_ANNOTATION_YELLOW.fill}, ${BOARD_ANNOTATION_YELLOW.fill})`
+  );
+  assert.equal(mark.boxShadow, 'none', 'the mark must not disguise the checker pattern');
+});
+
+test('last-move highlights, drawn arrows and square marks all use one yellow', () => {
+  assert.equal(BOARD_ANNOTATION_YELLOW.arrow, 'rgba(234, 179, 8, 0.92)');
+  assert.equal(BOARD_ANNOTATION_YELLOW.fill, 'rgba(234, 179, 8, 0.6)');
   const css = src('index.css');
   assert.match(css, /--last-move-from: rgba\(253, 224, 71, 0\.45\)/);
   assert.match(css, /--last-move-to:   rgba\(234, 179, 8, 0\.62\)/);
   const board = src('components', 'ChessBoard.jsx');
-  assert.match(board, /arrowPreviewColor = 'rgba\(234, 179, 8, 0\.92\)'/);
-  assert.match(board, /const yellowGlow = 'inset 0 0 0 2px rgba\(234, 179, 8/);
-  const shared = src('components', 'liveclass', 'SharedChessBoard.jsx');
-  assert.match(shared, /DRAWN_ARROW_COLOR = 'rgba\(234, 179, 8, 0\.85\)'/);
+  assert.match(board, /arrowPreviewColor = BOARD_ANNOTATION_YELLOW\.arrow/);
+  assert.match(board, /const yellowGlow = `inset 0 0 0 2px \$\{BOARD_ANNOTATION_YELLOW\.fill\}/);
+  assert.match(board, /const \[localMarks, setLocalMarks\] = useState\(\[\]\);/);
+  assert.match(board, /const visibleSquareStyles = useMemo\(\(\) => \{/);
+  assert.match(board, /const mark = squareMarkStyle\(\);/);
+  assert.match(board, /customSquareStyles=\{ornateBase \? \{ \.\.\.ornateBase, \.\.\.visibleSquareStyles \} : visibleSquareStyles\}/);
+  const analysis = src('pages', 'AnalysisBoard.jsx');
+  assert.match(analysis, /const ANNOTATION_DEFAULT = ANNOTATION_COLORS\.yellow/);
+  assert.match(analysis, /if \(!mods\) return 'yellow';/);
+  const live = src('utils', 'liveHighlights.js');
+  assert.match(live, /export const DEFAULT_HIGHLIGHT_COLOR = HIGHLIGHT_COLORS\.yellow/);
+  const replay = src('components', 'puzzle', 'LastSolvedPreview.jsx');
+  assert.match(replay, /inset 0 0 0 2px \$\{BOARD_ANNOTATION_YELLOW\.fill\}/);
 });
 
 test('every interactive board surface routes through the shared ChessBoard', () => {

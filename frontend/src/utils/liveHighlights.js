@@ -1,3 +1,5 @@
+import { BOARD_ANNOTATION_YELLOW } from '../config/boardColors.js';
+
 /* Live-classroom board highlights (right-click square fills).
  *
  * A single square is tinted edge-to-edge (no circle, no ring) with a
@@ -7,9 +9,9 @@
  * a highlighted dark square. A flat fill covered the base and made the two
  * indistinguishable, erasing the board's checker pattern.
  *
- * The palette is one object so the colours can be tuned in one place. They are
- * deliberately distinct from the board's pale-blue last-move highlight, its
- * selected-square tint and the green legal-move dots.
+ * The palette is one object so the colours can be tuned in one place. The
+ * default yellow is the same one used for last-move highlights and drawn
+ * arrows everywhere in the app; modifier keys still offer red/green/blue.
  *
  * Pure and dependency-free so the colour mapping and the toggle can be tested
  * without a browser.
@@ -19,22 +21,22 @@ export const HIGHLIGHT_COLORS = {
   red: 'rgba(235, 64, 52, 0.55)',
   green: 'rgba(34, 167, 94, 0.55)',
   blue: 'rgba(52, 120, 235, 0.55)',
-  yellow: 'rgba(240, 190, 30, 0.6)',
+  yellow: BOARD_ANNOTATION_YELLOW.fill,
 };
 
-/* No modifier (and any legacy event that omits a colour) → red. */
-export const DEFAULT_HIGHLIGHT_COLOR = HIGHLIGHT_COLORS.red;
+/* No modifier (and any legacy event that omits a colour) → the shared yellow. */
+export const DEFAULT_HIGHLIGHT_COLOR = HIGHLIGHT_COLORS.yellow;
 
 /**
  * Pick a highlight colour from the modifier keys held during the right-click:
- *   none → red, Shift → green, Ctrl/Cmd → blue, Alt → yellow.
+ *   none → yellow, Shift → green, Ctrl/Cmd → blue, Alt → yellow.
  */
 export function highlightColorForModifiers(modifiers = {}) {
   const { shiftKey, ctrlKey, metaKey, altKey } = modifiers || {};
   if (shiftKey) return HIGHLIGHT_COLORS.green;
   if (ctrlKey || metaKey) return HIGHLIGHT_COLORS.blue;
   if (altKey) return HIGHLIGHT_COLORS.yellow;
-  return HIGHLIGHT_COLORS.red;
+  return HIGHLIGHT_COLORS.yellow;
 }
 
 /**
