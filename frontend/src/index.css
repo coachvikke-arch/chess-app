@@ -128,14 +128,14 @@
   --hairline: rgba(140, 190, 208, 0.4);
 
   /* ── Last-move highlight (the square a piece came FROM → the one it landed on) ──
-     Amber/gold on purpose: it is the complement of the green/brown/blue board
+     Yellow on purpose: it is the complement of the green/brown/blue board
      palettes, so it stays legible over BOTH the light squares (creams/whites)
-     and the dark squares (greens/browns/slates), and it never collides with the
-     cyan UI accent (--gold65 / --surface-hover). Semi-transparent so the square
-     keeps its light/dark pattern and the piece on top stays fully visible.
-     Two related shades: FROM is lighter, TO is a deeper amber. */
-  --last-move-from: rgba(250, 204, 21, 0.45);
-  --last-move-to:   rgba(245, 158, 11, 0.62);
+     and the dark squares (greens/browns/slates), and it matches the yellow
+     annotation arrows drawn with the right mouse button. Semi-transparent so the
+     square keeps its light/dark pattern and the piece on top stays fully visible.
+     Two related shades: FROM is a lighter yellow, TO a deeper one. */
+  --last-move-from: rgba(253, 224, 71, 0.45);
+  --last-move-to:   rgba(234, 179, 8, 0.62);
 }
 
 /* ---------------------------------- base ---------------------------------- */

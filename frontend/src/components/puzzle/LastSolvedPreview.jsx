@@ -6,17 +6,17 @@ import StaticBoard from '../StaticBoard';
 import { useFittedWidthIn } from '../../hooks/useBoardWidth';
 import { TRAINER_LEVELS } from '../../config/puzzleTrainer';
 
-/* The same warm amber language the live board uses for its own last move, so a
+/* The same yellow language the live board uses for its own last move, so a
    replayed ply reads identically wherever a student sees it. No selected-piece
    colour is used here: this board is deliberately read-only. */
 const LAST_MOVE_STYLES = {
   from: {
     backgroundColor: 'var(--last-move-from)',
-    boxShadow: 'inset 0 0 0 2px rgba(218, 165, 32, 0.42)',
+    boxShadow: 'inset 0 0 0 2px rgba(234, 179, 8, 0.5)',
   },
   to: {
     backgroundColor: 'var(--last-move-to)',
-    boxShadow: 'inset 0 0 0 3px rgba(218, 165, 32, 0.62)',
+    boxShadow: 'inset 0 0 0 3px rgba(234, 179, 8, 0.72)',
   },
 };
 

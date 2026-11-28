@@ -1180,7 +1180,7 @@ export default function SharedChessBoard({ drill = null, drillStatus = null, onD
   /* Drawn arrows: bright light green at 70% transparency. One constant for the
      local draw and the broadcast so the instructor's line and every student's
      copy cannot drift apart — they arrive via separate code paths. */
-const DRAWN_ARROW_COLOR = 'rgba(0, 255, 0, 0.7)';
+const DRAWN_ARROW_COLOR = 'rgba(234, 179, 8, 0.85)';
 
   /* ── annotation drawing ── */
 

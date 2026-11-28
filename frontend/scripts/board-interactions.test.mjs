@@ -97,7 +97,7 @@ test('selected pieces always show legal destinations, separate from the last mov
     'the drag-hint preference was bypassed; only selected-piece dots ignore it');
   assert.match(board, /game\.moves\(\{ square: selected, verbose: true \}\)/);
   assert.match(board, /if \(highlightLastMove && !setupMode && effectiveLastMove\)/,
-    'the previous move lost its amber highlight');
+    'the previous move lost its yellow highlight');
   assert.match(board, /const effectiveLastMove = useMemo[\s\S]{0,300}game\.history\(\{ verbose: true \}\)/,
     'the last move is no longer derived from the position');
   assert.match(board, /if \(selected\) \{[\s\S]{0,180}styles\[selected\] = \{/,
@@ -142,6 +142,17 @@ test('right-click drag draws an arrow on every board, not just annotation pages'
     'the browser menu would still interrupt a right-drag');
   assert.match(board, /if \(isRight\) \{[\s\S]{0,220}try \{ boardRef\.current\?\.setPointerCapture\?\.\(e\.pointerId\); \} catch/,
     'a rejected pointer capture aborted the gesture before it started');
+});
+
+test('last-move highlights and drawn arrows both use yellow', () => {
+  const css = src('index.css');
+  assert.match(css, /--last-move-from: rgba\(253, 224, 71, 0\.45\)/);
+  assert.match(css, /--last-move-to:   rgba\(234, 179, 8, 0\.62\)/);
+  const board = src('components', 'ChessBoard.jsx');
+  assert.match(board, /arrowPreviewColor = 'rgba\(234, 179, 8, 0\.92\)'/);
+  assert.match(board, /const yellowGlow = 'inset 0 0 0 2px rgba\(234, 179, 8/);
+  const shared = src('components', 'liveclass', 'SharedChessBoard.jsx');
+  assert.match(shared, /DRAWN_ARROW_COLOR = 'rgba\(234, 179, 8, 0\.85\)'/);
 });
 
 test('every interactive board surface routes through the shared ChessBoard', () => {

@@ -193,7 +193,7 @@ export default function ChessBoard({
   allowNativeArrows = true,    // react-chessboard's own right-click-drag arrow tool
   onArrowsChange = null,       // fired with drawn native arrows [[from,to,color],...] so callers can broadcast
   arrowTool = false,           // OUR drag-to-draw arrows (pointer capture); native arrows disabled while on
-  arrowPreviewColor = '#7dd3fc', // colour of the in-progress drag line; callers pass the same value they will commit so the preview does not flip colour on release
+  arrowPreviewColor = 'rgba(234, 179, 8, 0.92)', // yellow: the in-progress drag line; callers pass the same value they will commit so the preview does not flip colour on release
   arrowColorForModifiers = null, // optional (mods) => colour: the drag preview follows the modifier keys held at drag start
   knightArrows = false,          // draw knight moves as an L-shaped arrow (chess.com style) instead of a straight line
   arrowsBelowPieces = false,     // paint the arrow overlay UNDER the pieces (chess.com); default keeps it above, as it always was
@@ -933,19 +933,19 @@ export default function ChessBoard({
   const squareStyles = useMemo(() => {
     const styles = {};
 
-    /* LAST MOVE — lowest layer: a semi-transparent amber wash on the square the
-       piece came FROM and a deeper amber on the one it landed on (colours live
+    /* LAST MOVE — lowest layer: a semi-transparent yellow wash on the square the
+       piece came FROM and a deeper yellow on the one it landed on (colours live
        in index.css as --last-move-from / --last-move-to). Because it is a
        background tint it sits under the pieces, and every stronger indicator
        below (selected / check) paints over it. Skipped entirely on the setup
        board. */
     if (highlightLastMove && !setupMode && effectiveLastMove) {
       /* Normal last-move wash only: the promotion's teal belongs to its effect
-         and is gone with it, so a promotion leaves the same amber highlight as
+         and is gone with it, so a promotion leaves the same yellow highlight as
          every other move. */
-      const goldGlow = 'inset 0 0 0 2px rgba(218, 165, 32, 0.42), inset 0 0 8px rgba(255, 215, 0, 0.18), 0 0 5px rgba(218, 165, 32, 0.16)';
-      if (effectiveLastMove.from) styles[effectiveLastMove.from] = { backgroundColor: 'var(--last-move-from)', boxShadow: goldGlow };
-      if (effectiveLastMove.to)   styles[effectiveLastMove.to]   = { backgroundColor: 'var(--last-move-to)', boxShadow: goldGlow };
+      const yellowGlow = 'inset 0 0 0 2px rgba(234, 179, 8, 0.5), inset 0 0 8px rgba(253, 224, 71, 0.22), 0 0 5px rgba(234, 179, 8, 0.2)';
+      if (effectiveLastMove.from) styles[effectiveLastMove.from] = { backgroundColor: 'var(--last-move-from)', boxShadow: yellowGlow };
+      if (effectiveLastMove.to)   styles[effectiveLastMove.to]   = { backgroundColor: 'var(--last-move-to)', boxShadow: yellowGlow };
     }
 
     if (selected) {
