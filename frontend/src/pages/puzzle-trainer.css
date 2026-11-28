@@ -310,7 +310,7 @@
 
 .pt-level-text b {
   display: block;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
   line-height: 1.25;
   white-space: nowrap;
@@ -320,7 +320,7 @@
 
 .pt-level-text small {
   display: block;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--tn-dim);
   white-space: nowrap;
   overflow: hidden;
@@ -339,7 +339,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--tn-dim);
   white-space: nowrap;
@@ -377,6 +377,7 @@
   border: 1px solid var(--hairline);
   border-radius: 12px;
   background: #ffffff;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -422,7 +423,7 @@
   border-radius: 999px;
   background: #eff6ff;
   color: var(--tn-blue);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -528,7 +529,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -540,7 +541,7 @@
 
 .pt-lb-players {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--tn-dim);
   white-space: nowrap;
 }
@@ -583,6 +584,60 @@
   opacity: 0.6;
 }
 
+/* Page controls sit between the head and the list so they stay visible while
+   the five rows scroll. Small enough to fit the desk side column and the phone
+   sheet without stealing a row from the ladder. */
+.pt-lb-pager {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--hairline);
+  background: #ffffff;
+}
+
+.pt-lb-page-btn {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--tn-blue);
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pt-lb-page-btn:hover:not(:disabled) {
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+
+.pt-lb-page-btn:focus-visible {
+  outline: 2px solid var(--tn-blue);
+  outline-offset: 2px;
+}
+
+.pt-lb-page-btn:disabled {
+  color: var(--tn-dim);
+  cursor: default;
+  opacity: 0.5;
+}
+
+.pt-lb-page-label {
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--tn-dim);
+  white-space: nowrap;
+}
+
 .pt-lb-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -623,10 +678,10 @@
 
 .pt-lb-row {
   display: grid;
-  grid-template-columns: 20px 28px minmax(0, 1fr) auto;
+  grid-template-columns: 22px 32px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
+  gap: 10px;
+  padding: 8px;
   border: 1px solid transparent;
   border-radius: 10px;
 }
@@ -637,7 +692,7 @@
 }
 
 .pt-lb-rank {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--tn-dim);
@@ -649,8 +704,8 @@
 }
 
 .pt-lb-av {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
 }
 
@@ -670,7 +725,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -687,7 +742,7 @@
   border-radius: 999px;
   background: var(--tn-blue);
   color: #ffffff;
-  font-size: 10px;
+  font-size: 11px;
   font-style: normal;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -702,12 +757,12 @@
 }
 
 .pt-lb-score b {
-  font-size: 14px;
+  font-size: 16px;
   font-variant-numeric: tabular-nums;
 }
 
 .pt-lb-score small {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--tn-dim);
 }
 
@@ -732,7 +787,7 @@
   padding: 8px 12px;
   border-top: 1px solid var(--hairline);
   background: var(--tn-panel);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--tn-dim);
 }

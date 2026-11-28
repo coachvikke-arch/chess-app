@@ -31,6 +31,10 @@ const FX_MS = 1800;
    after every solve (the award response carries the fresh board with it). */
 const LADDER_REFRESH_MS = 20000;
 
+/* Five enlarged rows fit the side column and the phone sheet without turning
+   the leaderboard into another scroll area inside the page. */
+const LEADERBOARD_PAGE_SIZE = 5;
+
 /* What a failed load actually means, in the words the student can act on.
    A missing permission switch, an empty band and a dead connection need three
    different replies — one shared "check your connection" sends students at
@@ -72,6 +76,7 @@ export default function PuzzleTrainer() {
   const [board, setBoard] = useState(null);
   const [boardError, setBoardError] = useState('');
   const [boardLoading, setBoardLoading] = useState(false);
+  const [leaderboardPage, setLeaderboardPage] = useState(1);
   const [ladderSheet, setLadderSheet] = useState(false);
   /* The rank the last award moved this student to, so the page can show the
      change instead of only the new number. */
@@ -153,7 +158,10 @@ export default function PuzzleTrainer() {
   const loadBoard = useCallback(() => {
     const ticket = ++boardTicketRef.current;
     setBoardLoading(true);
-    return api.get('/puzzles/trainer/leaderboard', { cache: false })
+    return api.get('/puzzles/trainer/leaderboard', {
+      params: { page: leaderboardPage, page_size: LEADERBOARD_PAGE_SIZE },
+      cache: false,
+    })
       .then((r) => {
         if (ticket !== boardTicketRef.current) return;
         setBoard(r.data);
@@ -168,9 +176,15 @@ export default function PuzzleTrainer() {
       .finally(() => {
         if (ticket === boardTicketRef.current) setBoardLoading(false);
       });
-  }, []);
+  }, [leaderboardPage]);
 
   useEffect(() => { loadBoard(); }, [loadBoard]);
+  /* The server folds an out-of-range page onto the last one; mirror that here
+     so the pager never claims a page the list is not showing. */
+  useEffect(() => {
+    const totalPages = Number(board?.total_pages) || 1;
+    if (leaderboardPage > totalPages) setLeaderboardPage(totalPages);
+  }, [board?.total_pages, leaderboardPage]);
 
   /* Someone else's solve moves this student's rank too, so the ladder is re-read
      on a beat and the moment the tab is looked at again. */
@@ -292,7 +306,11 @@ export default function PuzzleTrainer() {
         .then((r) => {
           const award = r.data;
           if (award?.leaderboard) {
-            setBoard(award.leaderboard);
+            /* The solve response always carries page 1. On another page that
+               would yank the list back to the top mid-streak, so re-read the
+               page the student is actually looking at instead. */
+            if (leaderboardPage === 1) setBoard(award.leaderboard);
+            else loadBoard();
             setBoardError('');
             const nextRank = award.leaderboard.me?.rank || null;
             if (nextRank) {
@@ -337,7 +355,7 @@ export default function PuzzleTrainer() {
       later(() => setCountdown(s), (seconds - s) * 1000);
     }
     later(() => loadPuzzle(lv), NEXT_DELAY_MS);
-  }, [later, loadPuzzle, setStreakRun, triggerFx]);
+  }, [later, leaderboardPage, loadBoard, loadPuzzle, setStreakRun, triggerFx]);
 
   const handleFailed = useCallback(() => {
     /* The board undoes the try itself and stays on the same position, so the only
@@ -388,6 +406,9 @@ export default function PuzzleTrainer() {
       myUserId={user?.id}
       onRefresh={loadBoard}
       staff={staff}
+      page={leaderboardPage}
+      totalPages={Number(board?.total_pages) || 1}
+      onPageChange={setLeaderboardPage}
     />
   );
 

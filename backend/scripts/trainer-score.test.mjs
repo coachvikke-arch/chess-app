@@ -295,9 +295,12 @@ test('the ladder ranks on points, then solves, then name — and hides private s
   assert.match(visible, /u\.role = 'student'/,
     'a staff row could reach the student ladder');
   assert.match(visible, /COALESCE\(s\.hide_from_leaderboard, FALSE\) = FALSE OR sc\.user_id = \$1/);
-  assert.match(sql, /WHERE r\.rank <= \$2 OR r\.user_id = \$1/, 'the viewer outside the top ten was cut');
-  assert.match(sql, /\(SELECT count\(\*\) FROM visible\)::int AS players/);
-  assert.deepEqual(state.ladderParams, [7, 10]);
+  assert.match(sql, /WHERE \(r\.rank BETWEEN \$2 AND \$3\) OR r\.user_id = \$1/,
+    'the viewer outside the current page was cut');
+  assert.match(sql, /\$4::int AS players/, 'the count from the second query was not carried into the page');
+  assert.ok(state.log.some((q) => q.sql.startsWith('WITH visible AS') && q.sql.includes('count(*)::int AS players')),
+    'the player count must come from the same visible set, before paging');
+  assert.deepEqual(state.ladderParams, [7, 1, 5, 42]);
 });
 
 test('the live name wins over the stored snapshot, so a rename reaches the ladder', async () => {
@@ -309,20 +312,26 @@ test('the live name wins over the stored snapshot, so a rename reaches the ladde
   assert.equal(board.top[0].name, 'Arjun');
 });
 
-test('the response splits the top ten, the viewer and the player count', async () => {
+test('the response splits the current page, the viewer and the player count', async () => {
   const rows = Array.from({ length: 10 }, (_, i) => ladderRow(i + 1, 100 + i, `Player ${i}`, 500 - i * 10, 50 - i));
   rows.push(ladderRow(14, 7, 'Meera', 96, 9));
   stubDb({ ladder: rows });
   const svc = loadService();
   const board = await svc.trainerLeaderboard({ viewerId: 7 });
-  assert.equal(board.top.length, 10);
+  assert.equal(board.top.length, 5, 'the default page no longer fits five enlarged rows');
   assert.equal(board.top[0].rank, 1);
+  assert.equal(board.top[4].rank, 5);
   assert.equal(board.players, 42);
-  assert.equal(board.me.rank, 14, 'the viewer outside the top ten lost their row');
+  assert.equal(board.me.rank, 14, 'the viewer outside the page lost their row');
   assert.equal(board.me.user_id, 7);
   assert.equal(board.me.total_points, 96);
   assert.deepEqual(board.scoring, svc.SCORING);
   assert.ok(!board.top.some((r) => r.user_id === 7));
+  assert.equal(board.page, 1);
+  assert.equal(board.page_size, 5);
+  assert.equal(board.total_pages, 9);
+  assert.equal(board.has_previous, false);
+  assert.equal(board.has_next, true);
 });
 
 test('a viewer inside the top ten appears once, highlighted by id', async () => {
@@ -357,13 +366,33 @@ test('bigint columns arrive as strings and still read as numbers', async () => {
   assert.equal(board.players, 42);
 });
 
-test('the limit is bounded so a hand-crafted request cannot ask for the whole academy', async () => {
+test('page size is bounded so a hand-crafted request cannot ask for the whole academy', async () => {
   const state = stubDb({ ladder: [] });
   const svc = loadService();
+  const span = () => state.ladderParams[2] - state.ladderParams[1] + 1;
+  await svc.trainerLeaderboard({ viewerId: 7, pageSize: 5000 });
+  assert.equal(span(), 50);
+  await svc.trainerLeaderboard({ viewerId: 7, pageSize: 0 });
+  assert.equal(span(), 5, 'an invalid page size fell back to something unbounded');
   await svc.trainerLeaderboard({ viewerId: 7, limit: 5000 });
-  assert.equal(state.ladderParams[1], 50);
+  assert.equal(span(), 50, 'the old limit parameter still sets the page size');
   await svc.trainerLeaderboard({ viewerId: 7, limit: 0 });
-  assert.equal(state.ladderParams[1], 10);
+  assert.equal(span(), 10, 'the old limit=0 fallback was lost');
+});
+
+test('an out-of-range page folds back onto the last one and reports its neighbours', async () => {
+  const state = stubDb({ ladder: [ladderRow(41, 8, 'Arjun', 12, 1)] });
+  const svc = loadService();
+  const last = await svc.trainerLeaderboard({ viewerId: 7, page: 99, pageSize: 5 });
+  assert.equal(last.page, 9, 'the pager would claim a page the list is not showing');
+  assert.equal(last.total_pages, 9);
+  assert.equal(last.has_next, false);
+  assert.equal(last.has_previous, true);
+  assert.deepEqual(state.ladderParams.slice(1, 3), [41, 45]);
+
+  const first = await svc.trainerLeaderboard({ viewerId: 7, page: -4, pageSize: 5 });
+  assert.equal(first.page, 1);
+  assert.deepEqual(state.ladderParams.slice(1, 3), [1, 5]);
 });
 
 /* ─────────────── install, wiring, migration ─────────────── */

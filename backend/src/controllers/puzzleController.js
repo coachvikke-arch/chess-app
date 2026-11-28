@@ -1422,14 +1422,23 @@ exports.trainerSolve = async (req, res) => {
 };
 
 /**
- * GET /api/puzzles/trainer/leaderboard?limit=10
- * Top `limit` plus the viewer's own row (`me`), which is returned even when it
- * sits outside the top ten or is hidden from everybody else.
+ * GET /api/puzzles/trainer/leaderboard?page=1&page_size=5
+ * One page of the ladder plus the viewer's own row (`me`), which is returned
+ * even when it sits on another page or is hidden from everybody else.
+ *
+ * `limit` remains accepted for older callers and is used as the page size when
+ * `page_size` is absent.
  */
 exports.trainerLeaderboard = async (req, res) => {
   try {
-    const limit = req.query.limit === undefined ? undefined : Number(req.query.limit);
-    res.json(await loadTrainerLadder({ viewerId: req.user.id, limit }));
+    const numberOr = (value) => (value === undefined ? undefined : Number(value));
+    const pageSizeQuery = req.query.page_size ?? req.query.pageSize;
+    res.json(await loadTrainerLadder({
+      viewerId: req.user.id,
+      page: numberOr(req.query.page),
+      pageSize: numberOr(pageSizeQuery),
+      limit: numberOr(req.query.limit),
+    }));
   } catch (err) {
     res.status(500).json({ message: 'Failed to load the trainer leaderboard', error: err.message });
   }

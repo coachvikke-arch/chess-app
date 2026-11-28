@@ -35,6 +35,9 @@ const AFTER_MISS_POINTS = 5;
 const SPEED_BONUS_POINTS = 2;
 const SPEED_WINDOW_MS = 30000;
 const TOP_LIMIT = 10;
+/* The ladder is paged in the UI. Five rows keep the enlarged names and scores
+   readable in the side column (and in the phone sheet) without a scroll race. */
+const DEFAULT_PAGE_SIZE = 5;
 
 /* A Lichess line is a handful of plies; this only bounds a hand-crafted body. */
 const MAX_LINE_PLIES = 40;
@@ -127,8 +130,14 @@ function rowOut(r) {
 }
 
 /**
- * The trainer ladder: the top `limit` plus the viewer's own row, even when that
- * row is outside the top ten (or hidden from everybody else).
+ * The trainer ladder, one page at a time. Each response carries the rows for
+ * `page`/`page_size`, plus the viewer's own row even when it sits on another
+ * page (or is hidden from everybody else).
+ *
+ * `limit` is kept for older callers: when `page_size` is absent it becomes the
+ * page size, so `?limit=10` still means "ten rows". New callers send
+ * `page`/`page_size`; both are clamped to a sane 1–50 range and an out-of-range
+ * page is folded back onto the last one rather than returning an empty list.
  *
  * Only students are ranked. Staff can practise on the same feed, but their
  * solves are never written, and the `u.role` filter keeps any stray row from
@@ -142,37 +151,65 @@ function rowOut(r) {
  * Names and avatars are joined live from `users`; the snapshot stored on the
  * score row is only the fallback, so a rename reaches the ladder immediately.
  */
-async function trainerLeaderboard({ viewerId, limit = TOP_LIMIT } = {}) {
+async function trainerLeaderboard({ viewerId, limit, page, pageSize } = {}) {
   await ensureScores();
-  const top = Math.max(1, Math.min(Number(limit) || TOP_LIMIT, 50));
+
+  const numericSize = Number(pageSize);
+  const numericLimit = Number(limit);
+  const requestedSize = Number.isFinite(numericSize)
+    ? numericSize
+    : (limit !== undefined && Number.isFinite(numericLimit) ? numericLimit || TOP_LIMIT : DEFAULT_PAGE_SIZE);
+  const size = Math.max(1, Math.min(Math.trunc(requestedSize) || DEFAULT_PAGE_SIZE, 50));
+
+  const visibleCte = `WITH visible AS (
+     SELECT sc.user_id, COALESCE(u.name, sc.name) AS name, sc.total_points,
+            sc.solved_count, sc.updated_at, u.avatar_config, u.profile_image
+       FROM puzzle_trainer_scores sc
+       JOIN users u ON u.id = sc.user_id
+       LEFT JOIN students s ON s.user_id = sc.user_id
+      WHERE u.role = 'student'
+        AND (COALESCE(s.hide_from_leaderboard, FALSE) = FALSE OR sc.user_id = $1)
+   )`;
+
+  const counted = await db.query(`${visibleCte} SELECT count(*)::int AS players FROM visible`, [viewerId]);
+  const players = counted.rows.length ? asRank(counted.rows[0].players) : 0;
+  const totalPages = Math.max(1, Math.ceil(players / size));
+
+  const numericPage = Number(page);
+  const currentPage = Math.max(
+    1,
+    Math.min(Number.isFinite(numericPage) ? Math.trunc(numericPage) || 1 : 1, totalPages)
+  );
+  const firstRank = (currentPage - 1) * size + 1;
+  const lastRank = currentPage * size;
+
   const { rows } = await db.query(
-    `WITH visible AS (
-       SELECT sc.user_id, COALESCE(u.name, sc.name) AS name, sc.total_points,
-              sc.solved_count, sc.updated_at, u.avatar_config, u.profile_image
-         FROM puzzle_trainer_scores sc
-         JOIN users u ON u.id = sc.user_id
-         LEFT JOIN students s ON s.user_id = sc.user_id
-        WHERE u.role = 'student'
-          AND (COALESCE(s.hide_from_leaderboard, FALSE) = FALSE OR sc.user_id = $1)
-     ), ranked AS (
+    `${visibleCte}, ranked AS (
        SELECT v.*,
               (ROW_NUMBER() OVER (
                 ORDER BY v.total_points DESC, v.solved_count DESC, v.name ASC, v.user_id ASC
               ))::int AS rank
          FROM visible v
      )
-     SELECT r.*, (SELECT count(*) FROM visible)::int AS players
+     SELECT r.*, $4::int AS players
        FROM ranked r
-      WHERE r.rank <= $2 OR r.user_id = $1
+      WHERE (r.rank BETWEEN $2 AND $3) OR r.user_id = $1
       ORDER BY r.rank`,
-    [viewerId, top]
+    [viewerId, firstRank, lastRank, players]
   );
 
   const mine = rows.find((r) => Number(r.user_id) === Number(viewerId));
   return {
-    top: rows.filter((r) => asRank(r.rank) <= top).map(rowOut),
+    top: rows
+      .filter((r) => asRank(r.rank) >= firstRank && asRank(r.rank) <= lastRank)
+      .map(rowOut),
     me: mine ? rowOut(mine) : null,
-    players: rows.length ? asRank(rows[0].players) : 0,
+    players,
+    page: currentPage,
+    page_size: size,
+    total_pages: totalPages,
+    has_previous: currentPage > 1,
+    has_next: currentPage < totalPages,
     scoring: SCORING,
   };
 }
@@ -317,4 +354,5 @@ module.exports = {
   normalizeLine,
   SCORING,
   TOP_LIMIT,
+  DEFAULT_PAGE_SIZE,
 };
