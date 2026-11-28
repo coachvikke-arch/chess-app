@@ -29,12 +29,12 @@ const CACHE_TTL_MS = 30 * 1000;
 const cache = new Map();     // key -> { expiresAt, response }
 const inflight = new Map();  // key -> Promise<AxiosResponse>
 
-/* ── Forced-logout messaging (concurrent-device cap) ────────────────────────
- * When the server rejects a token with code SESSION_REVOKED (the account was
- * used on another device and this one was bumped), we clear the session and
- * send the user to the login screen with this exact message. `AUTH_MESSAGE_KEY`
- * is the sessionStorage slot the Login page reads — shared here so both files
- * can never drift apart. */
+/* ── Forced-logout messaging (deliberate session revocation) ────────────────
+ * When the server rejects a token with code SESSION_REVOKED (logout-all, a
+ * password reset/change, or a coach revoking this session), we clear the
+ * session and send the user to the login screen with this exact message.
+ * `AUTH_MESSAGE_KEY` is the sessionStorage slot the Login page reads — shared
+ * here so both files can never drift apart. */
 export const SESSION_REVOKED_MESSAGE =
   'You were logged out because your account was used on another device.';
 export const AUTH_MESSAGE_KEY = 'knightpath-auth-message';

@@ -16,7 +16,7 @@ const uploads = require('../services/uploadService');
 
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
 
-/* ── Device identity helpers (concurrent-device cap) ───────────────────────── */
+/* ── Device identity helpers (session tracking) ────────────────────────────── */
 
 /** Trim + cap a client-supplied string; empty/absent → null. */
 function normalise(v, max) {
@@ -393,28 +393,14 @@ exports.login = async (req, res) => {
       return res.status(401).json({ message: 'Invalid username or password' });
     }
 
-    // Enforce the two-device cap and bind this login to a session row. A third,
-    // *different* device is refused (409) and BOTH current devices stay signed
-    // in — see sessionService.createSession. Re-login on an existing device is
-    // still allowed at the cap.
-    let sessionInfo;
-    try {
-      sessionInfo = await sessionService.createSession({
-        userId: user.id,
-        deviceId,
-        deviceName,
-        platform,
-      });
-    } catch (err) {
-      if (err.code === sessionService.DEVICE_LIMIT_REACHED_CODE) {
-        return res.status(err.status || 409).json({
-          code: err.code,
-          message: err.message,
-        });
-      }
-      throw err;
-    }
-    const { session, reused, revoked, refreshToken } = sessionInfo;
+    // Bind this login to a session row. Any number of devices may stay signed
+    // in; signing in again on the same device reuses its existing session.
+    const { session, reused, revoked, refreshToken } = await sessionService.createSession({
+      userId: user.id,
+      deviceId,
+      deviceName,
+      platform,
+    });
 
     const token = signToken(user, session.id);
     delete user.password;
@@ -465,8 +451,8 @@ exports.login = async (req, res) => {
       `Welcome back, ${user.name}! 👋`,
       'Good to see you again — your classes, puzzles and progress are waiting.'
     );
-    // Kept for response compatibility: a sign-in no longer bumps anyone, so
-    // this is always empty. Logout-all and password resets emit their own.
+    // Kept for response compatibility: a sign-in never bumps another device,
+    // so this is always empty. Logout-all and password resets emit their own.
     emitSessionRevoked(req, revoked, 'max_devices');
     res.json({
       user,
@@ -481,7 +467,7 @@ exports.login = async (req, res) => {
         platform: session.platform,
         reused: reused === true,
       },
-      // Always 0 now: a sign-in at the cap is denied rather than evicting.
+      // Always 0 now: signing in never ends another device's session.
       revoked_sessions: revoked.length,
       notification: {
         title: `Welcome back, ${user.name}! 👋`,

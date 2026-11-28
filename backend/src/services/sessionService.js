@@ -1,38 +1,21 @@
 const crypto = require('crypto');
 const db = require('../config/database');
 
-/* ── Concurrent-device session cap ───────────────────────────────────────────
+/* ── Concurrent-device sessions ──────────────────────────────────────────────
  *
- * Every sign-in binds the JWT to a row in `user_sessions`. At most
- * MAX_ACTIVE_SESSIONS (two) may be active per user. A sign-in on a THIRD,
- * *different* device is REFUSED with DEVICE_LIMIT_REACHED instead of silently
- * kicking the oldest device: both existing devices keep working, and the new
- * one sees "already logged in on two devices" on the login screen. Re-signing
- * in on a device that is already one of the two still works.
+ * Every sign-in binds the JWT to a row in `user_sessions`. There is NO cap:
+ * any number of different devices may stay signed in at the same time. Signing
+ * in again on the SAME device reuses that device's existing session instead of
+ * adding another row.
  *
  * Sessions are revoked only deliberately — logout, logout-all, password reset
  * or change — and those still produce SESSION_REVOKED on the affected device.
- * All state lives in Postgres (not memory) so the cap holds across restarts and
- * across multiple app instances behind a load balancer.
+ * All state lives in Postgres (not memory), so it survives restarts and is
+ * shared across every app instance behind a load balancer.
  */
-const MAX_ACTIVE_SESSIONS = 2;
-
 const SESSION_REVOKED_CODE = 'SESSION_REVOKED';
 const SESSION_REVOKED_MESSAGE =
   'You were logged out because your account was used on another device.';
-
-const DEVICE_LIMIT_REACHED_CODE = 'DEVICE_LIMIT_REACHED';
-const DEVICE_LIMIT_REACHED_MESSAGE =
-  'You are already logged in on two devices. Log out from one of them first, or ask your coach to reset your sessions.';
-
-class DeviceLimitError extends Error {
-  constructor() {
-    super(DEVICE_LIMIT_REACHED_MESSAGE);
-    this.name = 'DeviceLimitError';
-    this.code = DEVICE_LIMIT_REACHED_CODE;
-    this.status = 409;
-  }
-}
 
 /** Only a digest of the refresh token is ever stored. */
 function hashToken(token) {
@@ -58,7 +41,7 @@ async function withTransaction(fn) {
   }
 }
 
-/** A user's live sessions, oldest first (so [0] is the one to drop at cap). */
+/** A user's live sessions, oldest first (diagnostics / logout-all). */
 async function listActiveSessions(userId, client = db) {
   const { rows } = await client.query(
     `SELECT id, device_id, device_name, platform, created_at, last_active_at
@@ -159,21 +142,19 @@ async function revokeAllSessions(userId, { exceptSessionId = null } = {}) {
 }
 
 /**
- * Open a session for a device while enforcing the concurrent-device cap.
+ * Open a session for a device. Concurrent sign-ins are unlimited: a new device
+ * always gets its own row, and existing devices are never signed out.
  *
  * Runs inside a transaction and locks the user's row (`SELECT ... FOR UPDATE`)
- * so two simultaneous sign-ins for the same user cannot both observe "room for
- * another session" and slip a third past the cap.
+ * so two simultaneous sign-ins from the SAME device cannot both create a row
+ * for it.
  *
  *   · same device_id already active → reuse it (no new session)
- *   · otherwise, if the cap is reached → throw DeviceLimitError (no eviction)
- *   · insert the new session
+ *   · otherwise → insert the new session
  *
  * Returns { session, reused, revoked: [], refreshToken }. `revoked` is kept in
  * the response shape for callers that also handle logout/password resets; a
- * sign-in never ends another device's session any more.
- *
- * @throws {DeviceLimitError} when two other devices are already signed in.
+ * sign-in never ends another device's session.
  */
 async function createSession({
   userId,
@@ -203,13 +184,6 @@ async function createSession({
         );
         return { session: rows[0], reused: true, revoked: [] };
       }
-    }
-
-    const active = await listActiveSessions(userId, client);
-    if (active.length >= MAX_ACTIVE_SESSIONS) {
-      // Throwing inside the transaction rolls back (nothing was written yet)
-      // and releases the user-row lock. Both existing sessions stay untouched.
-      throw new DeviceLimitError();
     }
 
     const { rows } = await client.query(
@@ -243,12 +217,8 @@ function notifyRevoked(io, sessionIds, reason = 'revoked') {
 }
 
 module.exports = {
-  MAX_ACTIVE_SESSIONS,
   SESSION_REVOKED_CODE,
   SESSION_REVOKED_MESSAGE,
-  DEVICE_LIMIT_REACHED_CODE,
-  DEVICE_LIMIT_REACHED_MESSAGE,
-  DeviceLimitError,
   hashToken,
   generateRefreshToken,
   listActiveSessions,
