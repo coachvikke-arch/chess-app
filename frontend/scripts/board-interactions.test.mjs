@@ -21,6 +21,9 @@ const src = (...parts) => readFileSync(join(FRONTEND, 'src', ...parts), 'utf8');
 const { shiftSquare, startingSquare } = await import(
   pathToFileURL(join(FRONTEND, 'src', 'utils', 'boardNavigation.js')).href
 );
+const { squareCenter, squareFromPoint } = await import(
+  pathToFileURL(join(FRONTEND, 'src', 'utils', 'boardGeometry.js')).href
+);
 
 /* ── arrow-key geometry ─────────────────────────────────────────────────── */
 
@@ -101,6 +104,44 @@ test('selected pieces always show legal destinations, separate from the last mov
     'selection and last move are not painted as separate layers');
   assert.match(board, /if \(cursorSquare && cursorSquare !== selected\)/,
     'the keyboard cursor would overwrite the selected-piece highlight');
+});
+
+test('drawn arrows stay registered with their squares in either orientation', () => {
+  /* The right-drag overlay draws at square centres; a mirrored board must map
+     the same from/to squares to the same visible line endpoints. */
+  const a = squareCenter('e2', 400, 'white');
+  const b = squareCenter('e4', 400, 'white');
+  assert.deepEqual(a, { x: 225, y: 325 });
+  assert.deepEqual(b, { x: 225, y: 225 });
+  const flippedA = squareCenter('e2', 400, 'black');
+  const flippedB = squareCenter('e4', 400, 'black');
+  assert.deepEqual(flippedA, { x: 175, y: 75 });
+  assert.deepEqual(flippedB, { x: 175, y: 175 });
+  assert.equal(squareFromPoint(flippedB.x, flippedB.y, 400, 'black'), 'e4');
+});
+
+test('right-click drag draws an arrow on every board, not just annotation pages', () => {
+  const board = src('components', 'ChessBoard.jsx');
+  assert.match(board, /const allowedRight = isRight;/,
+    'right-drag was still opt-in through page callbacks');
+  assert.match(board, /const \[localArrows, setLocalArrows\] = useState\(\[\]\);/,
+    'boards without a page-owned store had nowhere to keep a drawn arrow');
+  assert.match(board, /const callerOwnsArrows = Boolean\(onArrowDrawn \|\| onEraseArrow \|\| onSquareRightClick\)/);
+  assert.match(board, /if \(!localArrows\.length \|\| callerOwnsArrows\) return normalizedArrows;/,
+    'instructor arrows were lost when a student drew their own');
+  assert.match(board, /if \(onArrowDrawn\) \{[\s\S]{0,200}onArrowDrawn\(dragFrom, dragTo, isTouch \? 'touch' : undefined, modifiers\);/,
+    'page-owned annotation boards lost their callback');
+  assert.match(board, /else if \(!callerOwnsArrows\) \{[\s\S]{0,600}setLocalArrows\(\(arrows\) => \[/,
+    'a board with no callback silently dropped the finished drag');
+  assert.match(board, /else if \(onEraseArrow\) onEraseArrow\(\);\s*else setLocalArrows\(\(arrows\) => arrows\.slice\(0, -1\)\)/,
+    'a plain right-click no longer erases the last locally drawn arrow');
+  assert.match(board, /showOverlay = visibleArrows\.length > 0 \|\| dragPreviewing/);
+  assert.match(board, /customArrows=\{pendingPromo \? \[\] : visibleArrows\}/);
+  assert.match(board, /\{visibleArrows\.map\(\(arrow, i\) => renderArrow/);
+  assert.match(board, /onContextMenu=\{\(e\) => e\.preventDefault\(\)\}/,
+    'the browser menu would still interrupt a right-drag');
+  assert.match(board, /if \(isRight\) \{[\s\S]{0,220}try \{ boardRef\.current\?\.setPointerCapture\?\.\(e\.pointerId\); \} catch/,
+    'a rejected pointer capture aborted the gesture before it started');
 });
 
 test('every interactive board surface routes through the shared ChessBoard', () => {

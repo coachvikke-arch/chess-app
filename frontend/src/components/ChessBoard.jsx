@@ -1037,6 +1037,24 @@ export default function ChessBoard({
       .map((a) => (Array.isArray(a) ? a : [a.from, a.to, a.color].filter(Boolean)));
   }, [customArrows]);
 
+  /* ── right-drag arrows belong to EVERY board ──
+     The gesture used to be gated on the caller passing an annotation callback,
+     so a right-drag on the Play Arena, a puzzle or a game replay did nothing at
+     all. Surfaces that own their annotation state (Analysis, the classroom)
+     keep the controlled behaviour; every other board accumulates its own arrows
+     here and renders them through the same overlay. Caller-supplied arrows are
+     never overwritten — they are merged in front of locally drawn ones. */
+  const [localArrows, setLocalArrows] = useState([]);
+  const callerOwnsArrows = Boolean(onArrowDrawn || onEraseArrow || onSquareRightClick);
+  const visibleArrows = useMemo(() => {
+    if (!localArrows.length || callerOwnsArrows) return normalizedArrows;
+    const seen = new Set(normalizedArrows.map((a) => `${a[0]}>${a[1]}`));
+    return [
+      ...normalizedArrows,
+      ...localArrows.filter((a) => !seen.has(`${a[0]}>${a[1]}`)),
+    ];
+  }, [normalizedArrows, localArrows, callerOwnsArrows]);
+
   /* ── pieces from the user's board prefs; an explicit `pieceTheme` prop
      (e.g. AnalysisBoard's quick picker) overrides the saved preference.
      svg themes → undefined, so react-chessboard renders its built-in Cburnett
@@ -1120,7 +1138,9 @@ export default function ChessBoard({
       const isLeft = e.button === 0;
       const isRight = e.button === 2;
       const allowedLeft = isLeft && (arrowTool || onClearArrows);
-      const allowedRight = isRight && (onArrowDrawn || onEraseArrow || onSquareRightClick);
+      /* Right-drag is a universal board gesture, not an opt-in for a few
+         analysis pages: with no annotation callbacks it draws into localArrows. */
+      const allowedRight = isRight;
       if (!allowedLeft && !allowedRight) return;
       if (isRight) e.preventDefault();
       const isTouch = e.pointerType !== 'mouse';
@@ -1134,7 +1154,12 @@ export default function ChessBoard({
 
       const sq = squareFromPointer(e);
       if (!sq) return;
-      if (isRight) boardRef.current?.setPointerCapture?.(e.pointerId);
+      /* Capture keeps a drag alive outside the board, but a browser may reject
+         it (the pointer can already be gone on a fast click). Never let that
+         abort the gesture — the arrow still draws from the events it receives. */
+      if (isRight) {
+        try { boardRef.current?.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
+      }
       if (isTouch) touchPointerRef.current = e.pointerId;
       setDragButton(isRight ? 2 : 0);
       setDragMods({
@@ -1210,7 +1235,8 @@ export default function ChessBoard({
                 metaKey: mods.metaKey,
                 altKey: mods.altKey,
               });
-            } else onEraseArrow?.();
+            } else if (onEraseArrow) onEraseArrow();
+            else setLocalArrows((arrows) => arrows.slice(0, -1));
           } else if (isTouch) {
             /* Mobile tap. A second tap on the same square within the double-tap
                window toggles a highlight; otherwise the tap queues the old
@@ -1245,17 +1271,31 @@ export default function ChessBoard({
              mobile gesture, leaving mouse behaviour untouched. The modifier
              keys are handed over too, so the caller can pick the arrow colour
              (Shift/Alt/Ctrl) without re-reading a keydown map. */
-          onArrowDrawn?.(dragFrom, dragTo, isTouch ? 'touch' : undefined, {
+          const modifiers = {
             shiftKey: Boolean(mods.shiftKey),
             altKey: Boolean(mods.altKey),
             ctrlKey: Boolean(mods.ctrlKey),
             metaKey: Boolean(mods.metaKey),
-          });
+          };
+          if (onArrowDrawn) {
+            onArrowDrawn(dragFrom, dragTo, isTouch ? 'touch' : undefined, modifiers);
+          } else if (!callerOwnsArrows) {
+            /* No page-owned annotation store: keep the arrow on the board itself.
+               The same colour is used for the live preview and the committed
+               line, so releasing the button never makes the arrow jump colour. */
+            const color = arrowColorForModifiers
+              ? (arrowColorForModifiers(modifiers) || arrowPreviewColor)
+              : arrowPreviewColor;
+            setLocalArrows((arrows) => [
+              ...arrows.filter((a) => !(a[0] === dragFrom && a[1] === dragTo)),
+              [dragFrom, dragTo, color],
+            ]);
+          }
         }
       }
       resetDragArrow();
     },
-    [dragFrom, dragTo, dragButton, dragMods, arrowTool, onClearArrows, onArrowDrawn, onEraseArrow, onSquareRightClick, longPressTogglesSquare, clearLongPress, clearTapClearTimer, resetDragArrow]
+    [dragFrom, dragTo, dragButton, dragMods, arrowTool, onClearArrows, onArrowDrawn, onEraseArrow, onSquareRightClick, longPressTogglesSquare, clearLongPress, clearTapClearTimer, resetDragArrow, callerOwnsArrows, arrowColorForModifiers, arrowPreviewColor]
   );
 
   /* ── one square, in px (used by the FX + picker overlays) ── */
@@ -1390,7 +1430,7 @@ export default function ChessBoard({
      how pieces are moved, so without this it painted a phantom arrow line
      across the board as the piece was dragged. */
   const dragPreviewing = dragFrom && dragTo && dragTo !== dragFrom && (dragButton === 2 || dragButton === DRAG_BUTTON_LONG_PRESS || arrowTool);
-  const showOverlay = normalizedArrows.length > 0 || dragPreviewing;
+  const showOverlay = visibleArrows.length > 0 || dragPreviewing;
 
   /* ── Themed frame: the band, its coordinate labels and the inner frame are
      BoardFrame's markup — the same wrapper every board in the app that draws
@@ -1485,7 +1525,7 @@ export default function ChessBoard({
             customPieces={customPieces}
             showBoardNotation={false}
             customNotationStyle={ornate ? (royalOrnate ? ROYAL_NOTATION_STYLE : ORNATE_NOTATION_STYLE) : undefined}
-            customArrows={pendingPromo ? [] : normalizedArrows}
+            customArrows={pendingPromo ? [] : visibleArrows}
             insideNotation={!showFrame}
             /* The MoveEffect overlay draws its own copies of every piece so it
                can wobble them individually; the real ones step aside until the
@@ -1503,7 +1543,7 @@ export default function ChessBoard({
             height={boardWidth}
             style={{ position: 'absolute', top: framePad, left: framePad, pointerEvents: 'none', zIndex: arrowsBelowPieces ? 4 : 12 }}
           >
-            {normalizedArrows.map((arrow, i) => renderArrow(arrow[0], arrow[1], arrow[2], `${arrowUid}-h-${i}`))}
+            {visibleArrows.map((arrow, i) => renderArrow(arrow[0], arrow[1], arrow[2], `${arrowUid}-h-${i}`))}
             {dragPreviewing && renderArrow(dragFrom, dragTo, previewColor, `${arrowUid}-drag`)}
           </svg>
         )}
