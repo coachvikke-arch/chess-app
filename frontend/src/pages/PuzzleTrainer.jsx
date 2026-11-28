@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import PuzzlePlayer from '../components/PuzzlePlayer';
 import TrainerLadder from '../components/puzzle/TrainerLadder';
+import LastSolvedPreview from '../components/puzzle/LastSolvedPreview';
 import { pieceGlyph } from '../components/puzzle/PuzzlePopups';
 import Modal from '../components/Modal';
 import Button from '../components/Button';
@@ -78,6 +79,7 @@ export default function PuzzleTrainer() {
   const [boardLoading, setBoardLoading] = useState(false);
   const [leaderboardPage, setLeaderboardPage] = useState(1);
   const [ladderSheet, setLadderSheet] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   /* The rank the last award moved this student to, so the page can show the
      change instead of only the new number. */
   const [rankFlash, setRankFlash] = useState(null);
@@ -107,6 +109,7 @@ export default function PuzzleTrainer() {
   const fxTimerRef = useRef(null);
   const levelButtonRef = useRef(null);
   const ladderButtonRef = useRef(null);
+  const previewButtonRef = useRef(null);
   /* Bumped by every new load: a score response that lands after the next puzzle
      is already on the board must not rewrite its status line. */
   const solveSeqRef = useRef(0);
@@ -493,6 +496,18 @@ export default function PuzzleTrainer() {
                 You play {solverWhite ? 'White' : 'Black'}
               </span>
             )}
+
+            <button
+              type="button"
+              className="pt-preview-open"
+              ref={previewButtonRef}
+              onClick={() => setPreviewOpen(true)}
+              aria-haspopup="dialog"
+              aria-label="Last Preview: replay your most recently solved puzzle"
+            >
+              <span aria-hidden="true">↺</span>
+              Last Preview
+            </button>
           </div>
 
           <div className={`pt-msg${status.tone ? ` ${status.tone}` : ''}`} role="status" aria-live="polite">
@@ -600,6 +615,12 @@ export default function PuzzleTrainer() {
           ))}
         </div>
       </Modal>
+
+      <LastSolvedPreview
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        returnFocusRef={previewButtonRef}
+      />
 
       {compact && (
         <Modal

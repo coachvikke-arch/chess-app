@@ -5,7 +5,11 @@ const { Chess } = require('chess.js');
 const { isAdminRole } = require('../middleware/roleMiddleware');
 const { deriveStudentSubmissionStatus } = require('../utils/assignmentStatus');
 const { pickTrainerPuzzle, LEVELS: TRAINER_LEVELS } = require('../services/puzzleTrainer');
-const { recordSolve, trainerLeaderboard: loadTrainerLadder } = require('../services/puzzleTrainerScore');
+const {
+  recordSolve,
+  trainerLeaderboard: loadTrainerLadder,
+  lastTrainerSolve: loadLastTrainerSolve,
+} = require('../services/puzzleTrainerScore');
 const libraryPuzzleSync = require('../services/libraryPuzzleSync');
 
 /* ───────────────────── lichess theme taxonomy ───────────────────── */
@@ -1441,6 +1445,25 @@ exports.trainerLeaderboard = async (req, res) => {
     }));
   } catch (err) {
     res.status(500).json({ message: 'Failed to load the trainer leaderboard', error: err.message });
+  }
+};
+
+/**
+ * GET /api/puzzles/trainer/last-solve
+ *
+ * The most recently solved trainer puzzle, rebuilt from the solve ledger and
+ * the pool row it names. Read-only: the preview replays this exact line and
+ * never writes a score or changes the feed the student is working on.
+ */
+exports.trainerLastSolve = async (req, res) => {
+  try {
+    const puzzle = await loadLastTrainerSolve(req.user.id);
+    if (!puzzle) {
+      return res.status(404).json({ message: 'No solved puzzle yet. Solve one and it will appear here.' });
+    }
+    res.json(puzzle);
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load your last solved puzzle', error: err.message });
   }
 };
 

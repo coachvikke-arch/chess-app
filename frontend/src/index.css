@@ -1114,6 +1114,18 @@ input[type='time'].chess-input::-webkit-calendar-picker-indicator:hover {
   }
 }
 
+/* Keyboard focus ring for the shared board interaction layer. Only shown for
+   keyboard focus (`:focus-visible`), so a mouse click or touch tap never adds a
+   second outline on top of the selected-square highlight. */
+.cb-board-keyboard:focus {
+  outline: none;
+}
+.cb-board-keyboard:focus-visible {
+  outline: 3px solid rgba(25, 189, 242, 0.85);
+  outline-offset: 3px;
+  border-radius: 12px;
+}
+
 /* ── Range slider (sound volume) ───────────────────────────────────────────
    The app had no range inputs before, so the accent/track/thumb are themed
    here to match the gold-on-ink settings panel. WebKit and Firefox need

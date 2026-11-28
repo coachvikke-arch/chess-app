@@ -45,11 +45,11 @@ function loadService() {
  * In-memory pg stand-in. `ladder` is the canned result of the ranked query;
  * `failAt` throws at one stage so the rollback path can be proved.
  */
-function stubDb({ users = { 7: 'Meera', 8: 'Arjun' }, ladder = [], failAt = null } = {}) {
+function stubDb({ users = { 7: 'Meera', 8: 'Arjun' }, ladder = [], lastSolve = [], failAt = null } = {}) {
   const state = {
     log: [], ddl: [], begin: 0, commit: 0, rollback: 0, released: 0,
     users: new Map(Object.entries(users).map(([id, name]) => [Number(id), name])),
-    solves: new Map(), scores: new Map(), ladder, failAt,
+    solves: new Map(), scores: new Map(), ladder, lastSolve, failAt,
     snapshot: null,
   };
 
@@ -103,6 +103,11 @@ function stubDb({ users = { 7: 'Meera', 8: 'Arjun' }, ladder = [], failAt = null
       state.ladderSql = flat;
       state.ladderParams = params;
       return { rows: state.ladder };
+    }
+    if (flat.startsWith('SELECT s.puzzle_id, s.solved_at, s.points')) {
+      state.lastSolveSql = flat;
+      state.lastSolveParams = params;
+      return { rows: state.lastSolve };
     }
     throw new Error(`unhandled stub query: ${flat.slice(0, 80)}`);
   };
@@ -395,6 +400,46 @@ test('an out-of-range page folds back onto the last one and reports its neighbou
   assert.deepEqual(state.ladderParams.slice(1, 3), [1, 5]);
 });
 
+/* ─────────────── read-only last-solve preview ─────────────── */
+
+const solvedRow = (extra = {}) => ({
+  puzzle_id: POOL_ID, fen: POOL_FEN, moves: POOL_MOVES,
+  solved_at: '2026-11-27T14:35:21.000Z', points: 12, first_try: true,
+  attempts: 1, solve_ms: 9000, level: 0, ...extra,
+});
+
+test('the preview reads the newest ledger row and rebuilds the pool line, not a new puzzle', async () => {
+  const state = stubDb({ lastSolve: [solvedRow()] });
+  const svc = loadService();
+  const out = await svc.lastTrainerSolve(7);
+
+  assert.match(state.lastSolveSql, /FROM puzzle_trainer_solves s\s+JOIN lichess_puzzles p ON p\.puzzle_id = s\.puzzle_id/);
+  assert.match(state.lastSolveSql, /ORDER BY s\.solved_at DESC, s\.puzzle_id DESC\s+LIMIT 1/);
+  assert.deepEqual(state.lastSolveParams, [7]);
+  assert.equal(out.id, String(POOL_ID));
+  assert.equal(out.fen, toTrainerPuzzle({ puzzle_id: POOL_ID, fen: POOL_FEN, moves: POOL_MOVES }).fen,
+    'the solver-to-move FEN, not the raw trigger position, must be replayed');
+  assert.deepEqual(out.moves, SOLUTION, 'the saved solution line was changed');
+  assert.equal(out.solved_at, '2026-11-27T14:35:21.000Z');
+  assert.equal(out.level, 0);
+  assert.equal(out.points, 12);
+  assert.equal(out.first_try, true);
+  assert.equal(out.attempts, 1);
+  assert.equal(out.solve_ms, 9000);
+  assert.equal(state.begin, 0, 'a read-only preview opened a write transaction');
+});
+
+test('no solve — or a pool row that no longer parses — is a clean null', async () => {
+  stubDb({ lastSolve: [] });
+  const svc = loadService();
+  assert.equal(await svc.lastTrainerSolve(7), null);
+  assert.equal(await svc.lastTrainerSolve('banana'), null, 'an invalid viewer id ran a query');
+
+  stubDb({ lastSolve: [solvedRow({ moves: 'only-one-ply' })] });
+  assert.equal(await loadService().lastTrainerSolve(7), null,
+    'an unplayable pool row would give the preview a board it cannot replay');
+});
+
 /* ─────────────── install, wiring, migration ─────────────── */
 
 test('the score tables install themselves once, and a failure is not memoised', async () => {
@@ -432,7 +477,11 @@ test('the ledger key is the idempotency rule, in the DDL and in the insert', asy
 test('both trainer writes are declared above the /:id readers', () => {
   const routes = readFileSync(join(BACKEND, 'src', 'routes', 'puzzleRoutes.js'), 'utf8');
   const wildcard = routes.indexOf("router.get('/:id'");
-  for (const needle of ["router.post('/trainer/solve'", "router.get('/trainer/leaderboard'"]) {
+  for (const needle of [
+    "router.post('/trainer/solve'",
+    "router.get('/trainer/leaderboard'",
+    "router.get('/trainer/last-solve'",
+  ]) {
     const at = routes.indexOf(needle);
     assert.ok(at > -1, `${needle} is not routed`);
     assert.ok(at < wildcard, `${needle} sits below /:id and would be swallowed`);

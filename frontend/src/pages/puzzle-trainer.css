@@ -334,6 +334,50 @@
   font-size: 13px;
 }
 
+/* The read-only replay lives beside the band picker, not in a second toolbar:
+   the side column is already tight on a phone, and this only opens when asked. */
+.pt-preview-open {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--tn-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.pt-preview-open > span {
+  color: var(--tn-blue);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.pt-preview-open:hover {
+  border-color: #93c5fd;
+  background: var(--surface-hover);
+}
+
+.pt-preview-open:focus-visible {
+  outline: 2px solid var(--tn-blue);
+  outline-offset: 2px;
+}
+
+@media (min-width: 900px) {
+  .pt-preview-open {
+    min-height: 52px;
+    font-size: 15px;
+  }
+}
+
 .pt-turn {
   display: flex;
   align-items: center;
@@ -1061,6 +1105,198 @@
        (max-height: 480px) and (min-width: 360px) and (max-width: 480px) {
   .pt-wrap {
     grid-template-columns: minmax(0, 1fr) minmax(96px, 112px);
+  }
+}
+
+/* ── Last Preview (read-only replay) ──────────────────────────────────────────
+   The dialog reuses the app's shared Modal and StaticBoard. Nothing here is a
+   control for the live trainer: the arrows only change which saved ply is on
+   the board, so the student's current puzzle and streak cannot be touched. */
+
+.mz-modal.pt-preview-modal {
+  width: min(620px, calc(100vw - 1.5rem));
+}
+
+.pt-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pt-preview-empty {
+  padding: 28px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--surface-muted, #f8fafc);
+  color: var(--tn-dim);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.pt-preview-empty.is-error {
+  color: var(--tn-red);
+}
+
+.pt-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pt-preview-id {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pt-preview-id b {
+  font-size: 17px;
+  line-height: 1.25;
+}
+
+.pt-preview-id small {
+  font-size: 13px;
+  color: var(--tn-dim);
+}
+
+.pt-preview-result {
+  flex: none;
+  padding: 5px 10px;
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.1);
+  color: var(--tn-green);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pt-preview-stage {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.pt-preview-board {
+  width: 100%;
+  max-width: 360px;
+  min-width: 0;
+}
+
+.pt-preview-navrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.pt-preview-nav {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--tn-blue);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pt-preview-nav:hover:not(:disabled) {
+  border-color: #93c5fd;
+  background: var(--surface-hover);
+}
+
+.pt-preview-nav:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pt-preview-move {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.pt-preview-move b {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+.pt-preview-move small {
+  font-size: 12px;
+  color: var(--tn-dim);
+}
+
+.pt-preview-meta {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.pt-preview-meta > span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pt-preview-meta small {
+  font-size: 11px;
+  color: var(--tn-dim);
+  white-space: nowrap;
+}
+
+.pt-preview-meta b {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.pt-preview-meta b.is-solved {
+  color: var(--tn-green);
+}
+
+.pt-preview-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--tn-dim);
+  text-align: center;
+}
+
+@media (max-width: 560px) {
+  .pt-preview-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pt-preview-board {
+    max-width: 320px;
+  }
+}
+
+@media (max-height: 620px) and (max-width: 899px) and (orientation: landscape) {
+  .pt-preview-open {
+    min-height: 36px;
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  .pt-preview-open > span {
+    font-size: 15px;
   }
 }
 

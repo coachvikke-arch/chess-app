@@ -347,9 +347,55 @@ async function recordSolve({ userId, puzzleId, line, firstTry = false, attempts 
   }
 }
 
+/**
+ * The viewer's most recently SOLVED trainer puzzle, rebuilt from the ledger and
+ * the pool row it points at. The ledger stores the id and the award, not a copy
+ * of the position: reading the pool keeps the original FEN and the complete
+ * solver-first line, so a preview can replay what was actually played rather
+ * than inventing a fresh puzzle.
+ *
+ * Returns null when the user has no credited solve yet (or the pool row has
+ * since gone away). Staff practice is deliberately not in the ledger, so they
+ * get null too — the same answer as a student who has not solved anything.
+ */
+async function lastTrainerSolve(userId) {
+  const id = Number(userId);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  await ensurePool();
+  await ensureScores();
+
+  const { rows } = await db.query(
+    `SELECT s.puzzle_id, s.solved_at, s.points, s.first_try, s.attempts, s.solve_ms, s.level,
+            p.fen, p.moves
+       FROM puzzle_trainer_solves s
+       JOIN lichess_puzzles p ON p.puzzle_id = s.puzzle_id
+      WHERE s.user_id = $1
+      ORDER BY s.solved_at DESC, s.puzzle_id DESC
+      LIMIT 1`,
+    [id]
+  );
+  const row = rows[0];
+  if (!row) return null;
+  const puzzle = toTrainerPuzzle(row);
+  if (!puzzle) return null;
+
+  return {
+    id: puzzle.id,
+    fen: puzzle.fen,
+    moves: puzzle.moves,
+    level: Number.isInteger(Number(row.level)) ? Number(row.level) : null,
+    solved_at: row.solved_at,
+    points: asRank(row.points),
+    first_try: row.first_try === true || row.first_try === 'true',
+    attempts: Math.max(1, asRank(row.attempts) || 1),
+    solve_ms: row.solve_ms === null || row.solve_ms === undefined ? null : asRank(row.solve_ms),
+  };
+}
+
 module.exports = {
   recordSolve,
   trainerLeaderboard,
+  lastTrainerSolve,
   ensureScores,
   normalizeLine,
   SCORING,

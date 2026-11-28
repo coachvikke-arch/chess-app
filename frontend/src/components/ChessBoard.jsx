@@ -36,6 +36,7 @@ import {
 } from '../config/ornateTheme';
 import { useAuth } from '../context/AuthContext';
 import { squareFromPoint, squareCenter } from '../utils/boardGeometry';
+import { shiftSquare, startingSquare } from '../utils/boardNavigation';
 import { exactlyOnePly, positionKey } from '../utils/positionDiff';
 import { framePadFor, squaresForOuter } from '../utils/boardFrame';
 import { prefersReducedMotion } from '../config/boardAnimation';
@@ -78,6 +79,11 @@ const DOUBLE_TAP_MS = 300;
 /* A single tap still clears all annotations (as it always has), but only after
    this delay — so a quick double-tap can win and toggle a highlight instead. */
 const TAP_CLEAR_DELAY_MS = 260;
+/* A quick second click/tap on the SAME piece means "keep this piece selected",
+   not the single-click "deselect" it would otherwise be. Keeping the window a
+   little wider than the annotation double-tap makes the two gestures feel like
+   one deliberate action on touch screens. */
+const SELECT_DOUBLE_TAP_MS = 340;
 /* Sentinel `dragButton` value meaning "a long-press armed this arrow drag".
    Lets the overlay draw the live preview even though `arrowTool` is off. */
 const DRAG_BUTTON_LONG_PRESS = 3;
@@ -243,14 +249,15 @@ export default function ChessBoard({
   const controlled = Boolean(gameProp);
   const game = controlled ? gameProp : internalGameRef.current;
 
-  /* App-wide "Show Legal Moves" master switch (Settings → Appearance). ANDed
-     with each board's own `showLegalMoves` prop so a board that opts out stays
-     out (static previews, non-interactive viewers), while switching the setting
-     off hides the hints everywhere at once — the click-selected dots AND the
-     in-flight drag dots. Only the two hint props below read this; move
-     validation and click/drag-to-move are untouched. */
+  /* App-wide "Show Legal Moves" master switch (Settings → Appearance) still owns
+     the passive hints (the dots shown while dragging or on a board that asked
+     for them). A piece that the user has actually SELECTED always shows its
+     legal destinations: that is the contract of the shared selection gesture,
+     so it must not disappear because a preference was turned off. Move
+     validation and click/drag-to-move are untouched either way. */
   const showLegalMovesGlobal = useShowLegalMoves();
-  const legalHintsOn = showLegalMovesGlobal && (showLegalMoves || clickToMove);
+  const dragHintsOn = showLegalMovesGlobal && (showLegalMoves || clickToMove);
+  const legalHintsOn = dragHintsOn || (interactive && !setupMode);
 
   // Uncontrolled boards (reviews, replays, position viewers) still need to
   // follow an externally controlled FEN prop. Without this sync they keep the
@@ -286,6 +293,11 @@ export default function ChessBoard({
   const boardRadius = themeStyles.boardStyle?.borderRadius || (flat ? '10px' : '14px');
 
   const [selected,  setSelected]  = useState(null);
+  /* Keyboard navigation cursor. It is deliberately NOT the same thing as
+     `selected`: arrows walk a visible cursor around the board, and Enter/Space
+     runs the same activation as a click on that square. */
+  const [cursorSquare, setCursorSquare] = useState(null);
+  const lastClickRef = useRef({ square: null, at: 0 });
 
   /* Resolve the tri-state `soundOn` prop against the app-wide preference, so a
      board that says nothing gets the user's setting and a board that opts out
@@ -775,18 +787,48 @@ export default function ChessBoard({
 
   useEffect(() => {
     setSelected(null);
+    setCursorSquare(null);
+    lastClickRef.current = { square: null, at: 0 };
   }, [game.fen(), showLegalMoves]);  // eslint-disable-line react-hooks/exhaustive-deps
 
-  function handleSquareClick(sq) {
+  /* One ownership test for clicks, double-taps and keyboard activation. Only
+     the side to move may pick up a piece, and `draggableColor` can narrow that
+     further (a live game must not let you move the opponent's pieces). */
+  function canSelectSquare(sq) {
+    if (!sq || !clickMoveEnabled || setupMode) return false;
+    let piece;
+    try { piece = game.get(sq); } catch { return false; }
+    return Boolean(piece && piece.color === game.turn() && (!draggableCode || piece.color === draggableCode));
+  }
+
+  function activateSquare(sq, { synthetic = false } = {}) {
     if (setupMode) {
       if (onSetupSquare) onSetupSquare(sq);
       return;
     }
-    if (!clickMoveEnabled) return;
+    if (!clickMoveEnabled || !sq) return;
     if (pendingPromo) { cancelPromo(); return; }
-    const piece = game.get(sq);
+
+    const now = Date.now();
+    const last = lastClickRef.current;
+    const isDouble = !synthetic
+      && last.square === sq
+      && now - last.at <= SELECT_DOUBLE_TAP_MS;
+    lastClickRef.current = { square: sq, at: now };
+    /* Keep the keyboard cursor in step with the pointer, so switching from a
+       tap to the arrow keys continues from the square the student just used. */
+    setCursorSquare(sq);
+
+    /* The second half of a double-click/double-tap on a piece CONFIRMS the
+       highlight instead of undoing the first click's selection. A single tap on
+       that same selected piece (after the window) still deselects it. */
+    if (isDouble) {
+      if (canSelectSquare(sq)) setSelected(sq);
+      return;
+    }
+
     if (!selected) {
-      if (piece && piece.color === game.turn() && (!draggableCode || piece.color === draggableCode)) setSelected(sq);
+      if (canSelectSquare(sq)) setSelected(sq);
       return;
     }
     if (sq === selected) { setSelected(null); return; }
@@ -795,16 +837,49 @@ export default function ChessBoard({
       setSelected(null);
       return;
     }
-    if (piece && piece.color === game.turn()) {
-      if (!draggableCode || piece.color === draggableCode) setSelected(sq);
-      else setSelected(null);
-    }
+    if (canSelectSquare(sq)) setSelected(sq);
     else setSelected(null);
+  }
+
+  function handleSquareClick(sq) {
+    activateSquare(sq);
   }
 
   function handlePieceClick(_piece, sq) {
     if (setupMode) {
       if (onSetupSquare) onSetupSquare(sq);
+    }
+  }
+
+  /* Arrows walk the VISIBLE board, Enter/Space activate the square under the
+     cursor, and Escape clears both. The wrapper owns focus so this works on a
+     desktop without adding any controls to the board's UI. */
+  const keyboardEnabled = clickMoveEnabled && !setupMode;
+  function handleBoardKeyDown(e) {
+    if (!keyboardEnabled || pendingPromo) return;
+    const step = {
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+    }[e.key];
+    if (step) {
+      e.preventDefault();
+      const base = cursorSquare || startingSquare(game, orientation, selected);
+      setCursorSquare(shiftSquare(base, step[0], step[1], orientation) || base);
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+      e.preventDefault();
+      const sq = cursorSquare || startingSquare(game, orientation, selected);
+      setCursorSquare(sq);
+      activateSquare(sq);
+      return;
+    }
+    if (e.key === 'Escape' && (selected || cursorSquare)) {
+      e.preventDefault();
+      setSelected(null);
+      setCursorSquare(null);
     }
   }
 
@@ -823,7 +898,7 @@ export default function ChessBoard({
     demoNonceRef.current = demoAction.nonce;
     if (pendingPromo) cancelPromo();
     if (demoAction.kind === 'reset') setSelected(null);
-    else if (demoAction.kind === 'select' && demoAction.square) handleSquareClick(demoAction.square);
+    else if (demoAction.kind === 'select' && demoAction.square) activateSquare(demoAction.square, { synthetic: true });
     else if (demoAction.kind === 'move' && demoAction.from && demoAction.to) doMove(demoAction.from, demoAction.to);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demoAction]);
@@ -877,6 +952,17 @@ export default function ChessBoard({
       styles[selected] = {
         backgroundColor: hl(0.65),
         boxShadow: `inset 0 0 0 3px ${hl(0.9)}, 0 0 18px ${hl(0.45)}`,
+      };
+    }
+
+    /* Keyboard cursor: a lighter ring than the selected piece, so arrows can
+       be walked around the board without pretending a square is picked up. The
+       selected square wins when both happen to be the same. */
+    if (cursorSquare && cursorSquare !== selected) {
+      styles[cursorSquare] = {
+        ...(styles[cursorSquare] || {}),
+        backgroundColor: styles[cursorSquare]?.backgroundColor || hl(0.18),
+        boxShadow: `inset 0 0 0 2px ${hl(0.95)}, 0 0 12px ${hl(0.35)}`,
       };
     }
 
@@ -934,7 +1020,7 @@ export default function ChessBoard({
     }
 
     return styles;
-  }, [effectiveLastMove, highlightLastMove, selected, targets, pendingPromo, setupMode, boardTheme, hgl, hl, game.fen(), extraSquareStyles, reviewVerdictColor]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [effectiveLastMove, highlightLastMove, selected, cursorSquare, targets, pendingPromo, setupMode, boardTheme, hgl, hl, game.fen(), extraSquareStyles, reviewVerdictColor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── arrows: react-chessboard wants [from, to, color?] tuples and silently
      drops everything else (it filters by arrow[0]/arrow[1]). Across the app we
@@ -1128,11 +1214,19 @@ export default function ChessBoard({
           } else if (isTouch) {
             /* Mobile tap. A second tap on the same square within the double-tap
                window toggles a highlight; otherwise the tap queues the old
-               "clear all" action, delayed so the double-tap can win. */
+               "clear all" action, delayed so the double-tap can win.
+
+               A double-tap on a selectable piece belongs to the shared piece
+               selection gesture instead: let activateSquare() keep it selected
+               and do NOT also toggle an annotation mark or clear the arrows. */
             const now = Date.now();
             const last = lastTapRef.current;
             clearTapClearTimer();
-            if (last.square === dragFrom && now - last.at <= DOUBLE_TAP_MS) {
+            if (last.square === dragFrom
+                && now - last.at <= SELECT_DOUBLE_TAP_MS
+                && canSelectSquare(dragFrom)) {
+              lastTapRef.current = { square: null, at: 0 };
+            } else if (last.square === dragFrom && now - last.at <= DOUBLE_TAP_MS) {
               lastTapRef.current = { square: null, at: 0 };
               if (onSquareRightClick) onSquareRightClick(dragFrom, {});
             } else {
@@ -1308,6 +1402,21 @@ export default function ChessBoard({
     <>
         <div
           ref={boardRef}
+          /* One focusable surface per board: arrows walk a cursor, Enter/Space
+             activates it. Static previews and solved puzzle boards are not
+             focusable, so the replay stays genuinely read-only. */
+          className={keyboardEnabled ? 'cb-board-keyboard' : undefined}
+          role={keyboardEnabled ? 'application' : undefined}
+          aria-label={keyboardEnabled
+            ? 'Chessboard. Use arrow keys to move between squares, then Enter or Space to select a piece or destination.'
+            : undefined}
+          aria-keyshortcuts={keyboardEnabled ? 'ArrowUp ArrowDown ArrowLeft ArrowRight Enter Space Escape' : undefined}
+          tabIndex={keyboardEnabled ? 0 : -1}
+          data-board-keyboard={keyboardEnabled ? 'on' : 'off'}
+          onKeyDown={handleBoardKeyDown}
+          onFocus={() => {
+            if (!cursorSquare) setCursorSquare(startingSquare(game, orientation, selected));
+          }}
           /* touch-action:none also for click-to-move game boards, so a tap on
              the board can never start a page pan/zoom (the arrow tools need it
              unconditionally). */
@@ -1329,7 +1438,7 @@ export default function ChessBoard({
             onPieceDrop={(s, t) => attemptDrop(s, t)}
             onSquareClick={handleSquareClick}
             onPieceClick={handlePieceClick}
-            getLegalTargets={interactive && legalHintsOn && !pendingPromo ? (sq) => {
+            getLegalTargets={interactive && dragHintsOn && !pendingPromo ? (sq) => {
               const p = game.get(sq);
               if (!p || p.color !== game.turn()) return [];
               return game.moves({ square: sq, verbose: true });
