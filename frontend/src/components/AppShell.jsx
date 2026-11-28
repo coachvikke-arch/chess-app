@@ -16,6 +16,10 @@ import { useFullHeight } from '../context/FullHeightContext';
 import { HeaderProvider } from '../context/HeaderContext';
 import { getPortalConfig } from '../config/sidebarConfigs';
 
+/* Desk-like board pages take the whole window on desktop. Kept module-level so
+   the route check never allocates a fresh array on every shell render. */
+const IMMERSIVE_BOARD_ROUTES = ['/student/analysis', '/student/trainer', '/admin/trainer'];
+
 /**
  * Shared AppShell — used by ALL portals (Super Admin, Admin/Coach, Student).
  *
@@ -51,10 +55,11 @@ export default function AppShell({ portal = 'admin', children }) {
   const location = useLocation();
   const contentRef = useRef(null);
 
-  /* Play Arena owns the whole window on desktop: the sidebar column steps out
-     of the layout for this route only. The class is inert below 901px, where
-     the sidebar is an off-canvas drawer that already takes no width. */
-  const isPlayArena = portal === 'student' && location.pathname === '/student/analysis';
+  /* Play Arena and Puzzle Trainer own the whole window on desktop: the sidebar
+     column steps out of the layout for these routes only. The class is inert
+     below 901px, where the sidebar is an off-canvas drawer that already takes
+     no width. */
+  const isImmersiveBoard = IMMERSIVE_BOARD_ROUTES.includes(location.pathname);
 
   /* Clock Bot: student portal only — the admin/coach and super-admin portals
      share this shell, so the mount is gated on the portal. On a phone it sits
@@ -121,7 +126,7 @@ export default function AppShell({ portal = 'admin', children }) {
 
   return (
     <HeaderProvider>
-      <div className={`admin-shell${isPlayArena ? ' play-arena-fullscreen' : ''}`}>
+      <div className={`admin-shell${isImmersiveBoard ? ' play-arena-fullscreen' : ''}`}>
         {/* Full-width top navbar */}
         <TopNavbar
           isSuper={isSuper}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import PuzzlePlayer from '../components/PuzzlePlayer';
 import TrainerLadder from '../components/puzzle/TrainerLadder';
@@ -7,6 +8,7 @@ import Modal from '../components/Modal';
 import Button from '../components/Button';
 import { Page } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useFullHeight } from '../context/FullHeightContext';
 import { useFittedSquare } from '../hooks/useBoardWidth';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useProfileChanged } from '../hooks/useProfileChanged';
@@ -43,9 +45,19 @@ function describeLoadFailure(err) {
 
 export default function PuzzleTrainer() {
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const { requestFullHeight } = useFullHeight();
   /* Staff get the same feed as practice: solves are verified but never scored,
      and the ladder they see is the students' one. */
   const staff = isAdminRole(user?.role);
+  /* Like Play Arena, this page owns the viewport: the shell drops its Back row
+     and hands every pixel left under the app bar to the board. Reset on unmount
+     so the flag cannot leak into the next page. */
+  useEffect(() => {
+    requestFullHeight(true);
+    return () => requestFullHeight(false);
+  }, [requestFullHeight]);
+
   const [level, setLevel] = useState(readLevel);
   const [counts, setCounts] = useState(readSolvedCounts);
   const [puzzle, setPuzzle] = useState(null);
@@ -109,12 +121,17 @@ export default function PuzzleTrainer() {
 
   /* Two-axis fit: the page is clipped to the viewport (see .pt-page in
      puzzle-trainer.css), so the board is solved against the stage's HEIGHT as
-     well as its width — 440 on a roomy desktop, the column's width on a phone,
-     and whatever a short landscape screen leaves after the header and controls.
-     `min` is that landscape case: a rotated phone has ~210px of board room, so
-     the floor is where the position stops being readable rather than the 180 a
-     portrait column would need. Below it the stage is the scroll safety valve. */
-  const { areaRef, fitRef, size: boardWidth } = useFittedSquare({ max: 440, min: 150 });
+     well as its width. On a desk-sized screen the cap is deliberately as high
+     as Play Arena's — the stage column is the only limit, so the board grows
+     into every pixel the full-screen shell frees. Phones keep the 440 ceiling
+     and solve against their column width instead. `min` is the landscape case:
+     a rotated phone has ~210px of board room, so the floor is where the
+     position stops being readable rather than the 180 a portrait column would
+     need. Below it the stage is the scroll safety valve. */
+  const { areaRef, fitRef, size: boardWidth } = useFittedSquare({
+    max: compact ? 440 : 1600,
+    min: 150,
+  });
 
   const later = useCallback((fn, ms) => {
     timersRef.current.push(setTimeout(fn, ms));
@@ -383,6 +400,19 @@ export default function PuzzleTrainer() {
         : 'Pick a rating band and find the best move. The feed never runs out.'}
       className="pt-page"
     >
+      {/* With the sidebar gone on desktop this is the way out, exactly like
+          Play Arena's floating arrow. Hidden on phones, where the shell's own
+          top bar and drawer still carry the navigation. */}
+      <button
+        type="button"
+        className="pt-back-btn"
+        onClick={() => navigate(staff ? '/admin/dashboard' : '/student/dashboard')}
+        title="Back to dashboard"
+        aria-label={`Back to ${staff ? 'coach' : 'student'} dashboard`}
+      >
+        <span aria-hidden="true">←</span>
+      </button>
+
       <div className="pt-wrap">
         <div className="pt-stage" ref={areaRef}>
           <div className="pt-board" ref={fitRef}>

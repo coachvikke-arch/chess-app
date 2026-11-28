@@ -62,9 +62,64 @@
   /* `mx-auto` in the shared `.chess-page` makes the card size itself to its
      content, and the board's content is sized FROM the card - a loop the
      two-axis fit resolves by shrinking both. A page that fits the screen needs
-     a width that comes from the screen, so the card takes 100% of the column
-     (the theme's max-width still caps it) and `.pt-wrap` centres inside it. */
+     a width that comes from the screen, so the card drops the theme cap and
+     takes 100% of the column; `.pt-wrap` centres the board inside it. */
   width: 100%;
+  max-width: none;
+  padding: 12px 16px;
+  box-sizing: border-box;
+}
+
+/* The shell drops its own Back row in full-height mode. On a desk-sized
+   screen the sidebar is gone too, so the arrow is the way out — fixed, not
+   absolute, because this page root never scrolls. Below 901px the top bar and
+   drawer still do that job, so the arrow is not drawn there. */
+.pt-back-btn {
+  display: none;
+}
+
+@media (min-width: 901px) {
+  .pt-back-btn {
+    position: fixed;
+    top: calc(var(--app-nav-h, 68px) + 10px);
+    left: 14px;
+    z-index: 45;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    border: 1px solid #e3e8f0;
+    background: #fff;
+    color: #475569;
+    font: inherit;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+
+  .pt-back-btn:hover {
+    background: #eaf1ff;
+    border-color: #2563eb;
+    color: #2563eb;
+  }
+
+  .pt-back-btn:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+}
+
+/* Above 1024px Play Arena also drops the shared top bar; Puzzle Trainer does
+   the same through this class so every freed pixel reaches the board. At
+   901–1023px the bar stays: it still carries the off-canvas hamburger. */
+@media (min-width: 1024px) {
+  .admin-shell.play-arena-fullscreen:has(.pt-page) .admin-top-navbar {
+    display: none;
+  }
 }
 
 /* The page title stays, the paragraph under it does not earn its height on a
@@ -74,13 +129,30 @@
   padding-bottom: 8px;
 }
 
+/* On a desk-sized screen the title is reduced to a label: the arena gives that
+   height straight to the board, and the sub-copy would only push the stage down. */
+@media (min-width: 900px) {
+  .pt-page .chess-page-head {
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+  }
+
+  .pt-page .chess-page-title {
+    font-size: 18px;
+  }
+
+  .pt-page .chess-page-sub {
+    display: none;
+  }
+}
+
 /* ── the column(s) ────────────────────────────────────────────────────────── */
 
 .pt-wrap {
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
-  max-width: 880px;
+  max-width: 1200px;
   margin: 0 auto;
   display: grid;
   /* row 1 = whatever height is left (min 0, so it can give it all back and the
